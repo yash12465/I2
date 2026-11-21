@@ -272,3 +272,64 @@ export interface NotificationItem {
   isRead: boolean
   createdAt: string
 }
+
+export interface SupportTicket {
+  id: string
+  userId: string
+  userName: string
+  userEmail: string
+  userRole: string
+  subject: string
+  category: string
+  message: string
+  priority: 'low' | 'medium' | 'high' | 'urgent'
+  status: 'open' | 'in_progress' | 'resolved' | 'closed'
+  adminResponse?: string | null
+  resolvedBy?: string | null
+  createdAt?: string
+  updatedAt?: string
+}
+
+export interface NotificationPreferences {
+  userId: string
+  emailBookingAlerts: boolean
+  emailReminders: boolean
+  inappAlerts: boolean
+  marketingUpdates: boolean
+  updatedAt?: string
+}
+
+export interface ReviewRecord {
+  id: string
+  bookingId: string
+  candidateId: string
+  candidateName: string
+  mentorId: string
+  rating: number
+  technicalRating?: number
+  communicationRating?: number
+  reviewText: string
+  isApproved: boolean
+  isFlagged: boolean
+  flagReason?: string | null
+  createdAt?: string
+  updatedAt?: string
+}
+
+export interface CandidateScorecard {
+  submittedAt: string
+  mentorId: string
+  overallScore: number
+  hireRecommendation: 'strong_hire' | 'hire' | 'weak_hire' | 'no_hire'
+  strengths: string
+  improvementAreas: string
+  suggestedNextPractice?: string
+  rubrics?: {
+    domainKnowledge?: number
+    problemSolving?: number
+    communication?: number
+    cultureFit?: number
+  }
+  detailedNotes?: string
+}
+

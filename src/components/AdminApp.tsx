@@ -7,6 +7,10 @@ import { useAuth } from '@/lib/supabase/use-auth'
 import { AdminUserManagement } from './admin/AdminUserManagement'
 import { AdminVerificationQueue } from './admin/AdminVerificationQueue'
 import { AdminBookingsManager } from './booking/AdminBookingsManager'
+import { AdminSupportDesk } from './admin/AdminSupportDesk'
+import { AdminReviewModeration } from './admin/AdminReviewModeration'
+import { AdminAIDiagnostics } from './admin/AdminAIDiagnostics'
+import { NotificationPreferencesCard } from './notifications/NotificationPreferencesCard'
 import { usePrototypeState } from './PrototypeState'
 import { AppearanceSettings } from './ui/AppearanceSettings'
 import { NotificationBell } from './ui/NotificationBell'
@@ -1168,6 +1172,49 @@ function Governance({ page, act }: { page: Page; act: (x: string, d?: boolean) =
   )
 }
 
+function AdminModerationHub() {
+  const [activeTab, setActiveTab] = useState<'support' | 'reviews'>('support')
+  return (
+    <div>
+      <div style={{ display: 'flex', gap: '8px', marginBottom: '20px', borderBottom: '1px solid var(--border, #e2e8f0)', paddingBottom: '12px' }}>
+        <button
+          type="button"
+          onClick={() => setActiveTab('support')}
+          style={{
+            padding: '8px 18px',
+            borderRadius: '8px',
+            border: 'none',
+            background: activeTab === 'support' ? 'var(--brand, #3b82f6)' : 'var(--surface-soft, #f8fafc)',
+            color: activeTab === 'support' ? '#ffffff' : 'var(--body, #64748b)',
+            fontWeight: 700,
+            fontSize: '13px',
+            cursor: 'pointer',
+          }}
+        >
+          🎧 Support Desk & Help Tickets
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('reviews')}
+          style={{
+            padding: '8px 18px',
+            borderRadius: '8px',
+            border: 'none',
+            background: activeTab === 'reviews' ? 'var(--brand, #3b82f6)' : 'var(--surface-soft, #f8fafc)',
+            color: activeTab === 'reviews' ? '#ffffff' : 'var(--body, #64748b)',
+            fontWeight: 700,
+            fontSize: '13px',
+            cursor: 'pointer',
+          }}
+        >
+          ★ Candidate Review Moderation
+        </button>
+      </div>
+      {activeTab === 'support' ? <AdminSupportDesk /> : <AdminReviewModeration />}
+    </div>
+  )
+}
+
 export default function AdminApp({ exit = () => (location.href = '/') }: { exit?: () => void }) {
   const { data, update } = usePrototypeState()
   const { role } = useAuth()
@@ -1184,12 +1231,16 @@ export default function AdminApp({ exit = () => (location.href = '/') }: { exit?
       <AdminUserManagement />
     ) : page === 'verification' ? (
       <AdminVerificationQueue />
-    ) : ['catalogue', 'stages', 'questions', 'content', 'ai', 'rubrics'].includes(page) ? (
+    ) : page === 'ai' ? (
+      <AdminAIDiagnostics />
+    ) : ['catalogue', 'stages', 'questions', 'content', 'rubrics'].includes(page) ? (
       <Catalogue page={page} act={act} />
     ) : page === 'bookings' ? (
       <AdminBookingsManager />
     ) : page === 'payments' ? (
       <Operations page={page} act={act} />
+    ) : page === 'moderation' ? (
+      <AdminModerationHub />
     ) : (
       <Governance page={page} act={act} />
     )

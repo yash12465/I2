@@ -209,6 +209,26 @@ export function InterviewerScheduleManager({
     }
   }
 
+  const handleMarkNoShow = async (bookingId: string) => {
+    if (!confirm('Mark this session as Candidate No-Show? This will notify the candidate and update records.')) return
+    try {
+      const res = await fetch(apiUrl(`/bookings/${bookingId}/no-show`), {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ actor: 'Interviewer', reason: 'Candidate did not attend scheduled interview' }),
+      })
+      const data = await res.json()
+      if (res.ok && data.success) {
+        showToast('Session recorded as Candidate No-Show.')
+        fetchData()
+      } else {
+        showToast(data.error || 'Failed to update booking status.', 'error')
+      }
+    } catch {
+      showToast('Network error while recording no-show.', 'error')
+    }
+  }
+
   // Handle Reschedule by Interviewer
   const handleRescheduleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -639,6 +659,13 @@ export function InterviewerScheduleManager({
                             className="px-3 py-1.5 rounded-xl border border-danger-border text-danger hover:bg-danger-soft font-semibold text-xs transition-colors"
                           >
                             Cancel
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleMarkNoShow(b.id)}
+                            className="px-3 py-1.5 rounded-xl border border-amber-500/30 text-amber-600 dark:text-amber-400 hover:bg-amber-500/10 font-semibold text-xs transition-colors"
+                          >
+                            Mark No-Show
                           </button>
                         </>
                       )}

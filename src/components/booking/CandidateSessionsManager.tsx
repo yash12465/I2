@@ -5,8 +5,10 @@ import Link from 'next/link'
 import type React from 'react'
 import { useCallback, useEffect, useState } from 'react'
 import { apiUrl } from '@/lib/api'
-import { useAuth } from '@/lib/supabase/use-auth'
 import type { BookingRecord } from '@/types'
+import { useAuth } from '@/lib/supabase/use-auth'
+import { CandidateReviewModal } from '../reviews/CandidateReviewModal'
+import { ScorecardViewModal } from '../reviews/ScorecardViewModal'
 
 export function CandidateSessionsManager() {
   const { user } = useAuth()
@@ -31,6 +33,10 @@ export function CandidateSessionsManager() {
   const [cancelNotes, setCancelNotes] = useState('')
   const [cancelLoading, setCancelLoading] = useState(false)
   const [cancelError, setCancelError] = useState<string | null>(null)
+
+  // Review and scorecard modals
+  const [selectedReviewBooking, setSelectedReviewBooking] = useState<BookingRecord | null>(null)
+  const [selectedScorecardBooking, setSelectedScorecardBooking] = useState<BookingRecord | null>(null)
 
   // Feedback toast
   const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null)
@@ -81,7 +87,7 @@ export function CandidateSessionsManager() {
       return b.status === 'completed'
     }
     if (tab === 'Cancelled') {
-      return b.status === 'cancelled' || b.status === 'rejected'
+      return b.status === 'cancelled' || b.status === 'rejected' || b.status === 'no_show'
     }
     return true
   })
@@ -158,6 +164,26 @@ export function CandidateSessionsManager() {
       setCancelError('Network error while cancelling session.')
     } finally {
       setCancelLoading(false)
+    }
+  }
+
+  const handleMarkNoShow = async (bookingId: string) => {
+    if (!confirm('Report that your interviewer did not attend the scheduled interview?')) return
+    try {
+      const res = await fetch(apiUrl(`/bookings/${bookingId}/no-show`), {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ actor: 'candidate', reason: 'Interviewer did not join session' }),
+      })
+      const data = await res.json()
+      if (res.ok && data.success) {
+        showToast('Session reported as Interviewer No-Show. Support alert logged.')
+        fetchBookings()
+      } else {
+        alert(data.error || 'Failed to update status')
+      }
+    } catch {
+      alert('Network error reporting no-show')
     }
   }
 
@@ -302,10 +328,12 @@ export function CandidateSessionsManager() {
                                 ? 'bg-brand-soft text-brand-strong border border-brand-tint'
                                 : booking.status === 'cancelled'
                                   ? 'bg-danger-soft text-danger border border-danger-border'
-                                  : 'bg-surface-sunken text-body'
+                                  : booking.status === 'no_show'
+                                    ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20'
+                                    : 'bg-surface-sunken text-body'
                         }`}
                       >
-                        {booking.status}
+                        {booking.status === 'no_show' ? 'No-Show' : booking.status}
                       </span>
                       <span className="text-xs text-muted">· {booking.trackTitle}</span>
                     </div>
@@ -371,6 +399,13 @@ export function CandidateSessionsManager() {
                         className="px-3.5 py-2 rounded-xl border border-danger-border text-xs font-semibold text-danger hover:bg-danger-soft transition-colors w-full sm:w-auto"
                       >
                         Cancel
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleMarkNoShow(booking.id)}
+                        className="px-3 py-2 rounded-xl border border-amber-500/30 text-xs font-semibold text-amber-600 dark:text-amber-400 hover:bg-amber-500/10 transition-colors w-full sm:w-auto"
+                      >
+                        Report No-Show
                       </button>
                     </>
                   )}

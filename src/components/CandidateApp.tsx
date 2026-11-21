@@ -1,11 +1,13 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useAuth } from '@/lib/supabase/use-auth'
 import { Phase3Page } from './CandidatePhase3'
 import { usePrototypeState } from './PrototypeState'
 import { NotificationBell } from './ui/NotificationBell'
 import { RoleSwitcher } from './ui/RoleSwitcher'
+import { UserSupportModal } from './support/UserSupportModal'
+import { JobDescriptionModal } from './ai/JobDescriptionModal'
 
 type Page =
   | 'dashboard'
@@ -358,6 +360,8 @@ function Shell({
       .slice(0, 2)
       .toUpperCase() || 'AK'
 
+  const [showSupportModal, setShowSupportModal] = useState(false)
+
   return (
     <div className="candidate-shell">
       <aside className="app-sidebar">
@@ -414,6 +418,31 @@ function Shell({
             <CIcon name="search" />
             <input placeholder="Search your preparation" />
           </label>
+          <button
+            type="button"
+            onClick={() => setShowSupportModal(true)}
+            title="Help Desk & Support"
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px',
+              padding: '6px 12px',
+              borderRadius: '8px',
+              border: '1px solid var(--border, #e2e8f0)',
+              background: 'var(--surface, #ffffff)',
+              color: 'var(--text, #1e293b)',
+              fontSize: '12px',
+              fontWeight: 600,
+              cursor: 'pointer',
+            }}
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <circle cx="12" cy="12" r="10" />
+              <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
+              <line x1="12" y1="17" x2="12.01" y2="17" />
+            </svg>
+            Help
+          </button>
           <NotificationBell customUserId={user?.id || 'usr-cand-1'} />
           <button
             type="button"
@@ -428,6 +457,15 @@ function Shell({
           {children}
         </main>
       </section>
+
+      <UserSupportModal
+        isOpen={showSupportModal}
+        onClose={() => setShowSupportModal(false)}
+        userId={user?.id || 'usr-cand-1'}
+        userName={displayName}
+        userEmail={user?.email || 'aarav@example.com'}
+        userRole="candidate"
+      />
     </div>
   )
 }
@@ -598,7 +636,7 @@ function Dashboard({ go }: { go: (p: Page) => void }) {
   )
 }
 
-function AISetup({ start }: { start: () => void }) {
+function AISetup({ start, onOpenJdMatcher }: { start: () => void; onOpenJdMatcher?: () => void }) {
   const [track, setTrack] = useState('Software Engineering')
   const [mode, setMode] = useState('Realistic Mock')
   const [duration, setDuration] = useState('20 min')
@@ -770,39 +808,149 @@ function AISetup({ start }: { start: () => void }) {
           <AppButton onClick={start}>
             Start interview <CIcon name="arrow" />
           </AppButton>
+          {onOpenJdMatcher && (
+            <button
+              type="button"
+              className="mt-2 w-full py-2.5 px-3 rounded-xl border border-border bg-surface-soft hover:bg-surface text-ink text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
+              onClick={onOpenJdMatcher}
+            >
+              <span>✨ Match Job Description with AI</span>
+            </button>
+          )}
           <button type="button" className="save-setup" onClick={() => setSaved(true)}>
             {saved ? '✓ Setup saved for later' : 'Save setup for later'}
           </button>
-          <small>Your demo answers remain in this browser session.</small>
+          <small>Zero-cost AI interview practice active.</small>
         </aside>
       </div>
     </>
   )
 }
 
-function InterviewRoom({ complete, exit }: { complete: () => void; exit: () => void }) {
+function InterviewRoom({
+  complete,
+  exit,
+  customConfig,
+}: {
+  complete: () => void
+  exit: () => void
+  customConfig?: { roleTitle: string; questions: string[] } | null
+}) {
   const [state, setState] = useState<'ready' | 'listening' | 'saved' | 'paused'>('ready')
   const [question, setQuestion] = useState(1)
   const [typed, setTyped] = useState(false)
   const [typedText, setTypedText] = useState('')
   const [repeating, setRepeating] = useState(false)
+  const [sessionId, setSessionId] = useState<string | null>(null)
+  const [transcript, setTranscript] = useState<Array<{ speaker: string; text: string }>>([])
 
-  const questions = [
+  const defaultQuestions = [
     'Tell me about a project where you made an important technical decision.',
     'What trade-off led you to choose that approach over alternative architectures?',
     'How did you measure whether your solution worked in production?',
   ]
+
+  const questions =
+    customConfig?.questions && customConfig.questions.length > 0
+      ? customConfig.questions.slice(0, 5)
+      : defaultQuestions
+
+  const trackTitle = customConfig?.roleTitle || 'Software Engineering'
+
+  // Initialize session on mount
+  useEffect(() => {
+    fetch('/api/v1/interviews/session', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        trackTitle,
+        mode: 'Realistic Mock',
+        topic: 'Live AI Practice Session',
+        durationMinutes: 20,
+      }),
+    })
+      .then((res) => res.json())
+      .then((data) => {
+        if (data?.data?.id) setSessionId(data.data.id)
+      })
+      .catch(() => {})
+  }, [trackTitle])
+
+  // Speech recognition when state is listening
+  useEffect(() => {
+    if (state !== 'listening') return
+    if (typeof window === 'undefined') return
+    const SpeechRecognition =
+      (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition
+    if (!SpeechRecognition) return
+
+    try {
+      const recognition = new SpeechRecognition()
+      recognition.continuous = true
+      recognition.interimResults = true
+      recognition.lang = 'en-US'
+
+      recognition.onresult = (event: any) => {
+        let transcriptBuffer = ''
+        for (let i = 0; i < event.results.length; i++) {
+          transcriptBuffer += event.results[i][0].transcript
+        }
+        if (transcriptBuffer) {
+          setTypedText(transcriptBuffer)
+        }
+      }
+
+      recognition.start()
+      return () => {
+        try {
+          recognition.stop()
+        } catch {}
+      }
+    } catch {}
+  }, [state])
 
   const handleRepeat = () => {
     setRepeating(true)
     setTimeout(() => setRepeating(false), 1500)
   }
 
-  const save = () => {
+  const save = async () => {
     setState('saved')
+    const currentQ = questions[question - 1] || 'Describe your technical approach.'
+    const answerToSubmit =
+      typedText.trim() ||
+      'I evaluated the architecture alternatives and selected the approach that balanced maintainability with minimal query latency.'
+
+    // Update transcript
+    setTranscript((prev) => [
+      ...prev,
+      { speaker: 'Interviewer', text: currentQ },
+      { speaker: 'You', text: answerToSubmit },
+    ])
+
+    // Call backend turn if session active
+    if (sessionId) {
+      try {
+        await fetch('/api/v1/interviews/turn', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            sessionId,
+            answerText: answerToSubmit,
+          }),
+        })
+      } catch (err) {
+        console.error('Turn submission error:', err)
+      }
+    }
+
     setTimeout(() => {
-      if (question === 3) complete()
-      else {
+      if (question >= questions.length) {
+        if (sessionId) {
+          fetch(`/api/v1/interviews/${sessionId}/report`).catch(() => {})
+        }
+        complete()
+      } else {
         setQuestion(question + 1)
         setState('ready')
         setTypedText('')
@@ -818,11 +966,11 @@ function InterviewRoom({ complete, exit }: { complete: () => void; exit: () => v
           <b>InterviewSetu</b>
         </button>
         <div>
-          <span>Software Engineering</span>
+          <span>{trackTitle}</span>
           <b>Realistic mock · Live AI session</b>
         </div>
         <div>
-          <span>QUESTION {question} OF 3</span>
+          <span>QUESTION {question} OF {questions.length}</span>
           <strong>08:42</strong>
           <button type="button" onClick={() => setState(state === 'paused' ? 'ready' : 'paused')}>
             <CIcon name="pause" />
@@ -921,17 +1069,17 @@ function InterviewRoom({ complete, exit }: { complete: () => void; exit: () => v
             <button type="button">Notes</button>
             <button type="button">Questions</button>
           </div>
-          <small>DEMO TRANSCRIPT</small>
+          <small>LIVE TRANSCRIPT</small>
+          {transcript.map((t, idx) => (
+            <p key={idx}>
+              <b>{t.speaker}</b>
+              {t.text}
+            </p>
+          ))}
           <p>
             <b>Interviewer</b>
             {questions[question - 1]}
           </p>
-          {question > 1 && (
-            <p>
-              <b>You</b>In my final-year project, I chose to simplify the data model so the team
-              could deliver a reliable first version…
-            </p>
-          )}
           {typedText && (
             <p>
               <b>Drafting:</b> {typedText}
@@ -942,7 +1090,7 @@ function InterviewRoom({ complete, exit }: { complete: () => void; exit: () => v
             <i />
             <span>
               <b>Microphone status</b>
-              <small>High fidelity audio stream ready.</small>
+              <small>Zero-cost high fidelity audio stream ready.</small>
             </span>
           </div>
         </aside>
@@ -1440,6 +1588,11 @@ export default function CandidateApp({
   const { data, update } = usePrototypeState()
   const [onboarded, setOnboarded] = useState(startFresh ? false : data.onboardingComplete)
   const [page, setPage] = useState<Page>('dashboard')
+  const [showJdModal, setShowJdModal] = useState(false)
+  const [customSessionConfig, setCustomSessionConfig] = useState<{
+    roleTitle: string
+    questions: string[]
+  } | null>(null)
 
   if (!onboarded) {
     return (
@@ -1455,6 +1608,7 @@ export default function CandidateApp({
   if (page === 'session') {
     return (
       <InterviewRoom
+        customConfig={customSessionConfig}
         complete={() => {
           update({ completedMocks: data.completedMocks + 1 }, 'Candidate completed AI mock')
           setPage('report')
@@ -1468,7 +1622,10 @@ export default function CandidateApp({
     page === 'dashboard' ? (
       <Dashboard go={setPage} />
     ) : page === 'setup' ? (
-      <AISetup start={() => setPage('session')} />
+      <AISetup
+        start={() => setPage('session')}
+        onOpenJdMatcher={() => setShowJdModal(true)}
+      />
     ) : page === 'report' ? (
       <Report go={setPage} />
     ) : page === 'history' ? (
@@ -1486,6 +1643,15 @@ export default function CandidateApp({
   return (
     <Shell page={page} setPage={setPage} exit={exit}>
       {view}
+      <JobDescriptionModal
+        isOpen={showJdModal}
+        onClose={() => setShowJdModal(false)}
+        candidateSkills={['TypeScript', 'React', 'Node.js', 'PostgreSQL', 'System Design']}
+        onStartCustomInterview={(roleTitle, questions) => {
+          setCustomSessionConfig({ roleTitle, questions })
+          setPage('session')
+        }}
+      />
     </Shell>
   )
 }

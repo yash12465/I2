@@ -12,6 +12,8 @@ import { InterviewerProfileEditor } from './profile/InterviewerProfileEditor'
 import { AppearanceSettings } from './ui/AppearanceSettings'
 import { NotificationBell } from './ui/NotificationBell'
 import { RoleSwitcher } from './ui/RoleSwitcher'
+import { UserSupportModal } from './support/UserSupportModal'
+import { NotificationPreferencesCard } from './notifications/NotificationPreferencesCard'
 
 type Page =
   | 'dashboard'
@@ -678,6 +680,8 @@ function Shell({
     profile?.status === 'under_review' ||
     profile?.interviewer_profile?.verificationStatus === 'under_review'
 
+  const [showSupportModal, setShowSupportModal] = useState(false)
+
   return (
     <div className="candidate-shell interviewer-shell">
       <aside className="app-sidebar">
@@ -728,6 +732,31 @@ function Shell({
             <IIcon name="search" />
             <input placeholder="Search bookings" />
           </label>
+          <button
+            type="button"
+            onClick={() => setShowSupportModal(true)}
+            title="Help Desk & Support"
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px',
+              padding: '6px 12px',
+              borderRadius: '8px',
+              border: '1px solid var(--border, #e2e8f0)',
+              background: 'var(--surface, #ffffff)',
+              color: 'var(--text, #1e293b)',
+              fontSize: '12px',
+              fontWeight: 600,
+              cursor: 'pointer',
+            }}
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <circle cx="12" cy="12" r="10" />
+              <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
+              <line x1="12" y1="17" x2="12.01" y2="17" />
+            </svg>
+            Help
+          </button>
           <NotificationBell customUserId={user?.id || 'usr-mentor-1'} />
           <button
             type="button"
@@ -743,6 +772,15 @@ function Shell({
           {children}
         </main>
       </section>
+
+      <UserSupportModal
+        isOpen={showSupportModal}
+        onClose={() => setShowSupportModal(false)}
+        userId={user?.id || 'usr-mentor-1'}
+        userName={displayName}
+        userEmail={user?.email || 'mentor@example.com'}
+        userRole="interviewer"
+      />
     </div>
   )
 }
@@ -1886,6 +1924,8 @@ function MentorSettings({ onSave }: { onSave: () => void }) {
         <h2>{tab}</h2>
         {tab === 'Appearance' ? (
           <AppearanceSettings />
+        ) : tab === 'Notifications' ? (
+          <NotificationPreferencesCard userId="usr-mentor-1" />
         ) : (
           <>
             <div className="setting-toggles">
