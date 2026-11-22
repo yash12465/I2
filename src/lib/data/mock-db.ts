@@ -151,7 +151,7 @@ export interface BookingRecord {
   scheduledDate: string
   scheduledTime: string
   durationMinutes: number
-  status: 'slot_held' | 'payment_pending' | 'confirmed' | 'in_progress' | 'completed' | 'declined' | 'cancelled' | 'disputed' | 'refunded'
+  status: 'slot_held' | 'payment_pending' | 'confirmed' | 'in_progress' | 'completed' | 'declined' | 'cancelled' | 'disputed' | 'refunded' | 'no_show'
   pricePaise: number
   platformFeePaise: number
   briefShared: {

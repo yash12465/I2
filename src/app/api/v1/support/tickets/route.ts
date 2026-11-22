@@ -1,14 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server'
-
-const BACKEND_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:40051'
+import { SupportService } from '@/lib/services/support-service'
 
 export async function GET(req: NextRequest) {
   try {
-    const url = new URL(req.url)
-    const target = `${BACKEND_URL}/api/v1/support/tickets${url.search}`
-    const res = await fetch(target, { cache: 'no-store' })
-    const data = await res.json()
-    return NextResponse.json(data, { status: res.status })
+    const { searchParams } = new URL(req.url)
+    const userId = searchParams.get('userId') || undefined
+    const status = searchParams.get('status') || undefined
+    const category = searchParams.get('category') || undefined
+
+    const tickets = await SupportService.getTickets({ userId, status, category })
+    return NextResponse.json({ success: true, count: tickets.length, data: tickets })
   } catch (err: any) {
     return NextResponse.json({ success: false, error: err.message }, { status: 500 })
   }
@@ -17,15 +18,18 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json()
-    const target = `${BACKEND_URL}/api/v1/support/tickets`
-    const res = await fetch(target, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
+    const ticket = await SupportService.createTicket({
+      userId: body.userId,
+      userName: body.userName,
+      userEmail: body.userEmail,
+      userRole: body.userRole,
+      subject: body.subject,
+      category: body.category,
+      message: body.message,
+      priority: body.priority,
     })
-    const data = await res.json()
-    return NextResponse.json(data, { status: res.status })
+    return NextResponse.json({ success: true, data: ticket }, { status: 201 })
   } catch (err: any) {
-    return NextResponse.json({ success: false, error: err.message }, { status: 500 })
+    return NextResponse.json({ success: false, error: err.message }, { status: 400 })
   }
 }

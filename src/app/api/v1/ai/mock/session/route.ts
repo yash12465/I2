@@ -1,19 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server'
-
-const BACKEND_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:40051'
+import { InterviewSetuService } from '@/lib/services/interviewsetu-service'
 
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json()
-    const target = `${BACKEND_URL}/api/v1/ai/mock/session`
-    const res = await fetch(target, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
+    const session = InterviewSetuService.createAISession({
+      candidateId: body.candidateId || 'usr-cand-1',
+      trackTitle: body.trackTitle || 'Software Engineering',
+      mode: body.mode || 'Realistic Mock',
+      topic: body.topic || 'Project explanation & architecture trade-offs',
+      durationMinutes: body.durationMinutes || 20,
     })
-    const data = await res.json()
-    return NextResponse.json(data, { status: res.status })
+    return NextResponse.json({ success: true, data: session }, { status: 201 })
   } catch (err: any) {
-    return NextResponse.json({ success: false, error: err.message }, { status: 500 })
+    return NextResponse.json({ success: false, error: err.message }, { status: 400 })
   }
 }

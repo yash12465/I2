@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-
-const BACKEND_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:40051'
+import { BookingService } from '@/lib/services/booking-service'
 
 export async function PATCH(
   req: NextRequest,
@@ -8,16 +7,10 @@ export async function PATCH(
 ) {
   try {
     const { id } = await params
-    const body = await req.json()
-    const target = `${BACKEND_URL}/api/v1/bookings/${id}/no-show`
-    const res = await fetch(target, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    })
-    const data = await res.json()
-    return NextResponse.json(data, { status: res.status })
+    const body = await req.json().catch(() => ({}))
+    const updated = await BookingService.markNoShow(id, body.actor || 'interviewer', body.reason)
+    return NextResponse.json({ success: true, data: updated })
   } catch (err: any) {
-    return NextResponse.json({ success: false, error: err.message }, { status: 500 })
+    return NextResponse.json({ success: false, error: err.message }, { status: 400 })
   }
 }

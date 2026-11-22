@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-
-const BACKEND_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:40051'
+import { BookingService } from '@/lib/services/booking-service'
 
 export async function DELETE(
   req: NextRequest,
@@ -8,12 +7,9 @@ export async function DELETE(
 ) {
   try {
     const { id, slotId } = await params
-    const res = await fetch(`${BACKEND_URL}/api/v1/mentors/${id}/slots/${slotId}`, {
-      method: 'DELETE',
-    })
-    const data = await res.json()
-    return NextResponse.json(data, { status: res.status })
+    const success = await BookingService.deleteSlot(slotId, id)
+    return NextResponse.json({ success })
   } catch (err: any) {
-    return NextResponse.json({ success: false, error: err.message }, { status: 500 })
+    return NextResponse.json({ success: false, error: err.message }, { status: 400 })
   }
 }

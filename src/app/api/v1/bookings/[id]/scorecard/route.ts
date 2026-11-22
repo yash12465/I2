@@ -1,14 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server'
-
-const BACKEND_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:40051'
+import { ReviewService } from '@/lib/services/review-service'
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params
-    const target = `${BACKEND_URL}/api/v1/bookings/${id}/scorecard`
-    const res = await fetch(target, { cache: 'no-store' })
-    const data = await res.json()
-    return NextResponse.json(data, { status: res.status })
+    const scorecard = await ReviewService.getScorecard(id)
+    if (!scorecard) {
+      return NextResponse.json(
+        { success: false, error: 'Scorecard not found for this booking' },
+        { status: 404 }
+      )
+    }
+    return NextResponse.json({ success: true, data: scorecard })
   } catch (err: any) {
     return NextResponse.json({ success: false, error: err.message }, { status: 500 })
   }
@@ -18,15 +21,19 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   try {
     const { id } = await params
     const body = await req.json()
-    const target = `${BACKEND_URL}/api/v1/bookings/${id}/scorecard`
-    const res = await fetch(target, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
+    const scorecard = await ReviewService.submitScorecard({
+      bookingId: id,
+      mentorId: body.mentorId,
+      overallScore: Number(body.overallScore || 85),
+      hireRecommendation: body.hireRecommendation || 'hire',
+      strengths: body.strengths || '',
+      improvementAreas: body.improvementAreas || '',
+      suggestedNextPractice: body.suggestedNextPractice,
+      rubrics: body.rubrics,
+      detailedNotes: body.detailedNotes,
     })
-    const data = await res.json()
-    return NextResponse.json(data, { status: res.status })
+    return NextResponse.json({ success: true, data: scorecard }, { status: 201 })
   } catch (err: any) {
-    return NextResponse.json({ success: false, error: err.message }, { status: 500 })
+    return NextResponse.json({ success: false, error: err.message }, { status: 400 })
   }
 }

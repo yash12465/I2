@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-
-const BACKEND_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:40051'
+import { BookingService } from '@/lib/services/booking-service'
 
 export async function POST(
   req: NextRequest,
@@ -9,14 +8,18 @@ export async function POST(
   try {
     const { id } = await params
     const body = await req.json()
-    const res = await fetch(`${BACKEND_URL}/api/v1/mentors/${id}/slots`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
+    const slot = await BookingService.createSlot({
+      mentorId: id,
+      date: body.date,
+      startTime: body.startTime,
+      endTime: body.endTime,
+      timezone: body.timezone,
+      isBlocked: body.isBlocked,
+      isRecurring: body.isRecurring,
+      recurringPattern: body.recurringPattern,
     })
-    const data = await res.json()
-    return NextResponse.json(data, { status: res.status })
+    return NextResponse.json({ success: true, data: slot }, { status: 201 })
   } catch (err: any) {
-    return NextResponse.json({ success: false, error: err.message }, { status: 500 })
+    return NextResponse.json({ success: false, error: err.message }, { status: 400 })
   }
 }

@@ -1,10 +1,10 @@
-// Thin client for interview-planner-backend (/api/v1).
+// Unified client for InterviewSetu internal Next.js API (/api/v1).
 // Works in both server components and client components.
 
-export const API_BASE_URL = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:40051').replace(
-  /\/+$/,
-  '',
-)
+export const API_BASE_URL =
+  typeof window !== 'undefined'
+    ? ''
+    : (process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000').replace(/\/+$/, '')
 
 export const apiUrl = (path: string) =>
   `${API_BASE_URL}/api/v1${path.startsWith('/') ? path : `/${path}`}`
