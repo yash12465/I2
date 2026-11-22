@@ -54,7 +54,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           A plain inline script on purpose: next/script beforeInteractive queues inline code until the JS bundles load.
         */}
         {/* biome-ignore lint/security/noDangerouslySetInnerHtml: static string built from our own constants, no user input. */}
-        <script dangerouslySetInnerHTML={{ __html: appearanceInitScript }} />
+        <Script
+          id="appearance-init"
+          strategy="beforeInteractive"
+          dangerouslySetInnerHTML={{ __html: appearanceInitScript }}
+        />
         {renderHeadCustomCode(customScripts?.headStart, 'head-start')}
         {renderHeadCustomCode(customScripts?.headEnd, 'head-end')}
       </head>

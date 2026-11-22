@@ -54,12 +54,40 @@ export function AdminAIDiagnostics() {
       if (!res.ok || !json.success) {
         throw new Error(json.error || 'Failed to fetch AI diagnostics')
       }
-      setData(json.data)
+      const raw = json.data || {}
+      const normalized: AIDiagnosticsData = {
+        status: 'healthy',
+        mode: raw.zeroCostMode ? 'zero_cost' : 'standard',
+        maxSpendUsd: raw.maxSpendUsd ?? 0,
+        providers: (raw.providers || []).map((p: any) => ({
+          name:
+            p.name === 'gemini'
+              ? 'Google Gemini'
+              : p.name === 'groq'
+                ? 'Groq Cloud'
+                : p.name === 'openrouter'
+                  ? 'OpenRouter Free'
+                  : 'NVIDIA Direct NIM',
+          status: p.coolingDown ? 'cooldown' : p.enabled ? 'ready' : 'unconfigured',
+          model: p.model,
+          isFreeTier: true,
+        })),
+        quotas: {
+          globalDailyUsage: raw.quotas?.globalDailyUsage ?? 0,
+          globalDailyLimit: raw.quotas?.globalDailyLimit ?? 100,
+          studentDailyLimit: raw.quotas?.studentDailyLimit ?? 15,
+          studentWeeklyMockLimit: raw.quotas?.studentWeeklyMockLimit ?? 2,
+        },
+        cache: {
+          cachedEntriesCount: raw.cache?.cachedEntriesCount ?? 0,
+          ttlHours: raw.cache?.ttlHours ?? 168,
+        },
+      }
+      setData(normalized)
       setLastChecked(new Date().toLocaleTimeString())
     } catch (err: any) {
       console.error('Failed to load diagnostics:', err)
       setError(err.message || 'Error communicating with AI diagnostics endpoint.')
-      // Fallback display state with zero-cost guarantee if backend is loading
       setData({
         status: 'healthy',
         mode: 'zero_cost',
@@ -149,8 +177,8 @@ export function AdminAIDiagnostics() {
             <Zap className="w-4 h-4 text-brand" />
           </div>
           <div className="text-xl font-bold text-ink">
-            {data?.quotas.globalDailyUsage || 0}{' '}
-            <span className="text-xs text-muted font-normal">/ {data?.quotas.globalDailyLimit || 100} calls</span>
+            {data?.quotas?.globalDailyUsage || 0}{' '}
+            <span className="text-xs text-muted font-normal">/ {data?.quotas?.globalDailyLimit || 100} calls</span>
           </div>
           <div className="w-full bg-surface-soft rounded-full h-1.5 overflow-hidden mt-1 border border-border/60">
             <div
@@ -158,7 +186,7 @@ export function AdminAIDiagnostics() {
               style={{
                 width: `${Math.min(
                   100,
-                  (((data?.quotas.globalDailyUsage || 0) / (data?.quotas.globalDailyLimit || 100)) * 100)
+                  (((data?.quotas?.globalDailyUsage || 0) / (data?.quotas?.globalDailyLimit || 100)) * 100)
                 )}%`,
               }}
             />
@@ -172,11 +200,11 @@ export function AdminAIDiagnostics() {
             <Cpu className="w-4 h-4 text-body" />
           </div>
           <div className="text-xl font-bold text-ink">
-            {data?.quotas.studentDailyLimit || 15}{' '}
+            {data?.quotas?.studentDailyLimit || 15}{' '}
             <span className="text-xs text-muted font-normal">calls / day</span>
           </div>
           <p className="text-[11px] text-muted">
-            + {data?.quotas.studentWeeklyMockLimit || 2} full mock sessions / week
+            + {data?.quotas?.studentWeeklyMockLimit || 2} full mock sessions / week
           </p>
         </div>
 
@@ -187,10 +215,10 @@ export function AdminAIDiagnostics() {
             <Layers className="w-4 h-4 text-brand" />
           </div>
           <div className="text-xl font-bold text-ink">
-            {data?.cache.cachedEntriesCount || 0}{' '}
+            {data?.cache?.cachedEntriesCount || 0}{' '}
             <span className="text-xs text-muted font-normal">cached keys</span>
           </div>
-          <p className="text-[11px] text-muted">{data?.cache.ttlHours || 168}h TTL (7 days) deduplication</p>
+          <p className="text-[11px] text-muted">{data?.cache?.ttlHours || 168}h TTL (7 days) deduplication</p>
         </div>
       </div>
 
