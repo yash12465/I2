@@ -694,7 +694,15 @@ function Shell({
 
   return (
     <div className="candidate-shell interviewer-shell">
-      <aside className="app-sidebar">
+      <aside
+        className="app-sidebar"
+        onWheel={(e) => {
+          const navEl = e.currentTarget.querySelector('nav')
+          if (navEl && !navEl.contains(e.target as Node)) {
+            navEl.scrollTop += e.deltaY
+          }
+        }}
+      >
         <button type="button" className="app-logo" onClick={exit}>
           <span>IS</span>
           <b>InterviewSetu</b>

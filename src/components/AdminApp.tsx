@@ -299,7 +299,14 @@ function Shell({
   let group = ''
   return (
     <div className="admin-shell">
-      <aside>
+      <aside
+        onWheel={(e) => {
+          const navEl = e.currentTarget.querySelector('nav')
+          if (navEl && !navEl.contains(e.target as Node)) {
+            navEl.scrollTop += e.deltaY
+          }
+        }}
+      >
         <button type="button" className="admin-brand" onClick={() => setPage('overview')}>
           <span>IS</span>
           <b>InterviewSetu</b>
