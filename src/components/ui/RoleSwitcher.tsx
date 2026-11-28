@@ -4,6 +4,7 @@ import { Briefcase, ShieldCheck, Target } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
+import { setDemoRoleCookie } from '@/lib/demo-role'
 
 export type CurrentRole = 'candidate' | 'interviewer' | 'admin'
 
@@ -99,7 +100,9 @@ export function RoleSwitcher({ currentRole, userName }: RoleSwitcherProps) {
               type="button"
               onClick={() => {
                 setOpen(false)
+                setDemoRoleCookie('candidate')
                 try {
+                  localStorage.setItem('interviewsetu-login-role', 'candidate')
                   const saved = localStorage.getItem('interviewsetu-prototype-v1')
                   const current = saved ? JSON.parse(saved) : {}
                   localStorage.setItem(
@@ -141,7 +144,9 @@ export function RoleSwitcher({ currentRole, userName }: RoleSwitcherProps) {
               type="button"
               onClick={() => {
                 setOpen(false)
+                setDemoRoleCookie('interviewer')
                 try {
+                  localStorage.setItem('interviewsetu-login-role', 'interviewer')
                   const saved = localStorage.getItem('interviewsetu-prototype-v1')
                   const current = saved ? JSON.parse(saved) : {}
                   localStorage.setItem(
@@ -185,6 +190,10 @@ export function RoleSwitcher({ currentRole, userName }: RoleSwitcherProps) {
               type="button"
               onClick={() => {
                 setOpen(false)
+                setDemoRoleCookie('admin')
+                try {
+                  localStorage.setItem('interviewsetu-login-role', 'admin')
+                } catch {}
                 router.push('/staff')
               }}
               className={`w-full text-left p-2.5 rounded-xl border transition-all flex items-start gap-3 cursor-pointer ${

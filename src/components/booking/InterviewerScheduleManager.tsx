@@ -1,6 +1,7 @@
 'use client'
 
 import { Ban, Calendar, ClipboardList, TriangleAlert } from 'lucide-react'
+import Link from 'next/link'
 import type React from 'react'
 import { useCallback, useEffect, useState } from 'react'
 import { apiUrl } from '@/lib/api'
@@ -210,12 +211,20 @@ export function InterviewerScheduleManager({
   }
 
   const handleMarkNoShow = async (bookingId: string) => {
-    if (!confirm('Mark this session as Candidate No-Show? This will notify the candidate and update records.')) return
+    if (
+      !confirm(
+        'Mark this session as Candidate No-Show? This will notify the candidate and update records.',
+      )
+    )
+      return
     try {
       const res = await fetch(apiUrl(`/bookings/${bookingId}/no-show`), {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ actor: 'Interviewer', reason: 'Candidate did not attend scheduled interview' }),
+        body: JSON.stringify({
+          actor: 'Interviewer',
+          reason: 'Candidate did not attend scheduled interview',
+        }),
       })
       const data = await res.json()
       if (res.ok && data.success) {
@@ -307,8 +316,18 @@ export function InterviewerScheduleManager({
 
     if (!matchesSearch) return false
 
-    if (bookingFilter === 'Requests') return b.status === 'pending' || b.status === 'slot_held'
-    if (bookingFilter === 'Upcoming') return b.status === 'confirmed' || b.status === 'rescheduled'
+    if (bookingFilter === 'Requests') {
+      return (
+        b.status === 'pending' ||
+        b.status === 'slot_held' ||
+        b.status === 'hold' ||
+        b.status === 'payment_pending' ||
+        b.status === 'payment_under_review'
+      )
+    }
+    if (bookingFilter === 'Upcoming') {
+      return b.status === 'confirmed' || b.status === 'rescheduled' || b.status === 'in_progress'
+    }
     if (bookingFilter === 'Completed') return b.status === 'completed'
     if (bookingFilter === 'Cancelled') return b.status === 'cancelled' || b.status === 'rejected'
     return true
@@ -502,11 +521,28 @@ export function InterviewerScheduleManager({
             <div className="flex gap-2 p-1 bg-surface-sunken rounded-xl">
               {(['Requests', 'Upcoming', 'Completed', 'Cancelled'] as const).map((t) => {
                 const count = bookings.filter((b) => {
-                  if (t === 'Requests') return b.status === 'pending' || b.status === 'slot_held'
-                  if (t === 'Upcoming')
-                    return b.status === 'confirmed' || b.status === 'rescheduled'
+                  if (t === 'Requests') {
+                    return (
+                      b.status === 'pending' ||
+                      b.status === 'slot_held' ||
+                      b.status === 'hold' ||
+                      b.status === 'payment_pending' ||
+                      b.status === 'payment_under_review'
+                    )
+                  }
+                  if (t === 'Upcoming') {
+                    return (
+                      b.status === 'confirmed' ||
+                      b.status === 'rescheduled' ||
+                      b.status === 'in_progress'
+                    )
+                  }
                   if (t === 'Completed') return b.status === 'completed'
-                  if (t === 'Cancelled') return b.status === 'cancelled' || b.status === 'rejected'
+                  if (t === 'Cancelled') {
+                    return (
+                      b.status === 'cancelled' || b.status === 'rejected' || b.status === 'expired'
+                    )
+                  }
                   return false
                 }).length
 
@@ -553,8 +589,16 @@ export function InterviewerScheduleManager({
           ) : (
             <div className="space-y-3">
               {filteredBookings.map((b) => {
-                const isPending = b.status === 'pending' || b.status === 'slot_held'
-                const isConfirmed = b.status === 'confirmed' || b.status === 'rescheduled'
+                const isHold =
+                  b.status === 'hold' ||
+                  b.status === 'slot_held' ||
+                  b.status === 'payment_pending' ||
+                  b.status === 'payment_under_review'
+                const isPending = b.status === 'pending'
+                const isConfirmed =
+                  b.status === 'confirmed' ||
+                  b.status === 'rescheduled' ||
+                  b.status === 'in_progress'
 
                 return (
                   <div
@@ -577,16 +621,16 @@ export function InterviewerScheduleManager({
                           </span>
                           <span
                             className={`text-xs font-bold uppercase tracking-wider px-2 py-0.5 rounded-full ${
-                              b.status === 'confirmed'
+                              b.status === 'confirmed' || b.status === 'in_progress'
                                 ? 'bg-success-soft text-success border border-success-border'
-                                : b.status === 'rescheduled'
+                                : b.status === 'rescheduled' || isHold
                                   ? 'bg-warning-soft text-warning border border-warning-border'
                                   : b.status === 'pending'
                                     ? 'bg-brand-soft text-brand-strong border border-brand-tint'
                                     : 'bg-surface-sunken text-body'
                             }`}
                           >
-                            {b.status}
+                            {isHold ? 'Hold' : b.status}
                           </span>
                         </div>
 
@@ -607,6 +651,16 @@ export function InterviewerScheduleManager({
                           </span>
                         </div>
 
+                        {isHold && (
+                          <p className="text-xs text-warning mt-2 bg-warning-soft/60 p-2 rounded-xl">
+                            Student hold
+                            {b.holdExpiresAt
+                              ? ` · expires ${new Date(b.holdExpiresAt).toLocaleString()}`
+                              : ''}
+                            . Slot unavailable to others until expiry or cancel.
+                          </p>
+                        )}
+
                         {b.cancellationReason && (
                           <p className="text-xs text-danger mt-2 bg-danger-soft/60 p-2 rounded-xl">
                             <b>Cancellation:</b> {b.cancellationReason}
@@ -617,6 +671,12 @@ export function InterviewerScheduleManager({
 
                     {/* Action buttons */}
                     <div className="flex items-center gap-2 shrink-0 self-end md:self-center">
+                      {isHold && (
+                        <span className="px-3 py-1.5 rounded-xl bg-surface-sunken text-muted font-semibold text-xs">
+                          Join locked (hold)
+                        </span>
+                      )}
+
                       {isPending && (
                         <>
                           <button
@@ -638,6 +698,12 @@ export function InterviewerScheduleManager({
 
                       {isConfirmed && (
                         <>
+                          <Link
+                            href={`/interview/${b.id}?role=interviewer`}
+                            className="px-3 py-1.5 rounded-xl bg-brand text-inverse font-semibold text-xs"
+                          >
+                            Join interview
+                          </Link>
                           <button
                             type="button"
                             onClick={() => {

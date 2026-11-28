@@ -1,17 +1,13 @@
 'use client'
 
-import { X } from 'lucide-react'
 import Link from 'next/link'
 import { useState } from 'react'
 import { RippleButton } from '@/components/ui/RippleButton'
 import { SettingsLink } from '@/components/ui/SettingsLink'
 import { useAuth } from '@/lib/supabase/use-auth'
-import { useEscapeKey } from '@/lib/use-escape-key'
 
 export function PublicNav({ currentPath = '/' }: { currentPath?: string }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
-  const [modalOpen, setModalOpen] = useState(false)
-  useEscapeKey(() => setModalOpen(false))
   const { user, role, signOut, loading } = useAuth()
 
   const navLinks = [
@@ -87,8 +83,8 @@ export function PublicNav({ currentPath = '/' }: { currentPath?: string }) {
               >
                 Log in
               </Link>
-              <RippleButton variant="primary" size="md" onClick={() => setModalOpen(true)}>
-                Get started
+              <RippleButton variant="primary" size="md" asLinkHref="/register">
+                Sign up
               </RippleButton>
             </>
           )}
@@ -109,66 +105,6 @@ export function PublicNav({ currentPath = '/' }: { currentPath?: string }) {
           </svg>
         </button>
       </header>
-
-      {modalOpen && (
-        // biome-ignore lint/a11y/noStaticElementInteractions: backdrop click is a pointer shortcut; Escape (useEscapeKey) closes it from the keyboard.
-        <div
-          className="modal-backdrop"
-          onMouseDown={(e) => e.target === e.currentTarget && setModalOpen(false)}
-        >
-          <div className="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
-            <button
-              type="button"
-              className="icon-button modal-close"
-              onClick={() => setModalOpen(false)}
-              aria-label="Close"
-            >
-              <X size={20} />
-            </button>
-            <span className="eyebrow">CHOOSE YOUR PATH</span>
-            <h2 id="modal-title">How will you use InterviewSetu?</h2>
-            <p>
-              Choose your pathway to begin. All user roles share the same unified platform identity.
-            </p>
-            <div className="role-grid">
-              <Link
-                href="/register"
-                className="role-card text-left"
-                onClick={() => setModalOpen(false)}
-              >
-                <b>Prepare for interviews</b>
-                <span>
-                  Practise with AI, build structured answers, track progress and book verified
-                  mentors.
-                </span>
-                <em>Register as candidate →</em>
-              </Link>
-              <Link
-                href="/register"
-                className="role-card text-left"
-                onClick={() => setModalOpen(false)}
-              >
-                <b>Become an interviewer</b>
-                <span>
-                  Apply to conduct structured mock interviews in your domain of experience.
-                </span>
-                <em>Apply as interviewer →</em>
-              </Link>
-            </div>
-            <div className="mt-4 pt-4 border-t border-border-soft flex justify-between items-center text-xs text-muted">
-              <span>
-                Already have an account?{' '}
-                <Link href="/login" className="text-brand-strong font-semibold underline">
-                  Sign in
-                </Link>
-              </span>
-              <Link href="/staff" className="text-subtle hover:text-body">
-                Staff portal →
-              </Link>
-            </div>
-          </div>
-        </div>
-      )}
     </>
   )
 }

@@ -5,8 +5,8 @@ import Link from 'next/link'
 import type React from 'react'
 import { useCallback, useEffect, useState } from 'react'
 import { apiUrl } from '@/lib/api'
-import type { BookingRecord } from '@/types'
 import { useAuth } from '@/lib/supabase/use-auth'
+import type { BookingRecord } from '@/types'
 import { CandidateReviewModal } from '../reviews/CandidateReviewModal'
 import { ScorecardViewModal } from '../reviews/ScorecardViewModal'
 
@@ -16,6 +16,7 @@ export function CandidateSessionsManager() {
 
   const [bookings, setBookings] = useState<BookingRecord[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [tab, setTab] = useState<'Upcoming' | 'Pending' | 'Completed' | 'Cancelled'>('Upcoming')
   const [search, setSearch] = useState('')
 
@@ -36,7 +37,9 @@ export function CandidateSessionsManager() {
 
   // Review and scorecard modals
   const [selectedReviewBooking, setSelectedReviewBooking] = useState<BookingRecord | null>(null)
-  const [selectedScorecardBooking, setSelectedScorecardBooking] = useState<BookingRecord | null>(null)
+  const [selectedScorecardBooking, setSelectedScorecardBooking] = useState<BookingRecord | null>(
+    null,
+  )
 
   // Feedback toast
   const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null)
@@ -55,9 +58,13 @@ export function CandidateSessionsManager() {
       const json = await res.json()
       if (json.success && Array.isArray(json.data)) {
         setBookings(json.data)
+        setLoadError(null)
+      } else {
+        setBookings([])
+        setLoadError(json.error || 'Could not load sessions')
       }
     } catch {
-      // Fallback
+      setLoadError('Could not reach the interview API.')
     } finally {
       setLoading(false)
     }
@@ -78,16 +85,27 @@ export function CandidateSessionsManager() {
     if (!matchesSearch) return false
 
     if (tab === 'Upcoming') {
-      return b.status === 'confirmed' || b.status === 'rescheduled'
+      return b.status === 'confirmed' || b.status === 'rescheduled' || b.status === 'in_progress'
     }
     if (tab === 'Pending') {
-      return b.status === 'pending' || b.status === 'slot_held'
+      return (
+        b.status === 'pending' ||
+        b.status === 'slot_held' ||
+        b.status === 'hold' ||
+        b.status === 'payment_pending' ||
+        b.status === 'payment_under_review'
+      )
     }
     if (tab === 'Completed') {
       return b.status === 'completed'
     }
     if (tab === 'Cancelled') {
-      return b.status === 'cancelled' || b.status === 'rejected' || b.status === 'no_show'
+      return (
+        b.status === 'cancelled' ||
+        b.status === 'rejected' ||
+        b.status === 'no_show' ||
+        b.status === 'expired'
+      )
     }
     return true
   })
@@ -228,8 +246,22 @@ export function CandidateSessionsManager() {
         <div className="flex gap-2 p-1 bg-surface-sunken rounded-xl">
           {(['Upcoming', 'Pending', 'Completed', 'Cancelled'] as const).map((t) => {
             const count = bookings.filter((b) => {
-              if (t === 'Upcoming') return b.status === 'confirmed' || b.status === 'rescheduled'
-              if (t === 'Pending') return b.status === 'pending' || b.status === 'slot_held'
+              if (t === 'Upcoming') {
+                return (
+                  b.status === 'confirmed' ||
+                  b.status === 'rescheduled' ||
+                  b.status === 'in_progress'
+                )
+              }
+              if (t === 'Pending') {
+                return (
+                  b.status === 'pending' ||
+                  b.status === 'slot_held' ||
+                  b.status === 'hold' ||
+                  b.status === 'payment_pending' ||
+                  b.status === 'payment_under_review'
+                )
+              }
               if (t === 'Completed') return b.status === 'completed'
               if (t === 'Cancelled') return b.status === 'cancelled' || b.status === 'rejected'
               return false
@@ -270,7 +302,12 @@ export function CandidateSessionsManager() {
       {/* Session Cards List */}
       {loading ? (
         <div className="p-12 text-center text-xs text-subtle bg-surface rounded-3xl border border-border">
-          Loading sessions from Supabase database...
+          Loading your sessions...
+        </div>
+      ) : loadError ? (
+        <div className="p-12 text-center bg-surface rounded-3xl border border-border">
+          <h2 className="text-sm font-bold text-ink">Sessions are unavailable</h2>
+          <p className="text-xs text-muted mt-1 max-w-sm mx-auto">{loadError}</p>
         </div>
       ) : filtered.length === 0 ? (
         <div className="p-12 text-center bg-surface rounded-3xl border border-border/90 shadow-sm">
@@ -295,9 +332,20 @@ export function CandidateSessionsManager() {
       ) : (
         <div className="space-y-4">
           {filtered.map((booking) => {
-            const isConfirmed = booking.status === 'confirmed' || booking.status === 'rescheduled'
-            const isPending = booking.status === 'pending' || booking.status === 'slot_held'
-            const isCancelled = booking.status === 'cancelled' || booking.status === 'rejected'
+            const isConfirmed =
+              booking.status === 'confirmed' ||
+              booking.status === 'rescheduled' ||
+              booking.status === 'in_progress'
+            const isHold =
+              booking.status === 'hold' ||
+              booking.status === 'slot_held' ||
+              booking.status === 'payment_pending' ||
+              booking.status === 'payment_under_review'
+            const isPending = booking.status === 'pending' || isHold
+            const isCancelled =
+              booking.status === 'cancelled' ||
+              booking.status === 'rejected' ||
+              booking.status === 'expired'
 
             return (
               <div
@@ -320,20 +368,24 @@ export function CandidateSessionsManager() {
                       </span>
                       <span
                         className={`text-xs font-bold uppercase tracking-wider px-2 py-0.5 rounded-full ${
-                          booking.status === 'confirmed'
+                          booking.status === 'confirmed' || booking.status === 'in_progress'
                             ? 'bg-success-soft text-success border border-success-border'
-                            : booking.status === 'rescheduled'
+                            : booking.status === 'rescheduled' || isHold
                               ? 'bg-warning-soft text-warning border border-warning-border'
                               : booking.status === 'pending'
                                 ? 'bg-brand-soft text-brand-strong border border-brand-tint'
-                                : booking.status === 'cancelled'
+                                : booking.status === 'cancelled' || booking.status === 'expired'
                                   ? 'bg-danger-soft text-danger border border-danger-border'
                                   : booking.status === 'no_show'
-                                    ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20'
+                                    ? 'bg-warning-soft text-warning border border-warning-border'
                                     : 'bg-surface-sunken text-body'
                         }`}
                       >
-                        {booking.status === 'no_show' ? 'No-Show' : booking.status}
+                        {booking.status === 'no_show'
+                          ? 'No-Show'
+                          : booking.status === 'hold' || booking.status === 'slot_held'
+                            ? 'Hold'
+                            : booking.status}
                       </span>
                       <span className="text-xs text-muted">· {booking.trackTitle}</span>
                     </div>
@@ -363,6 +415,13 @@ export function CandidateSessionsManager() {
                       </span>
                     </div>
 
+                    {isHold && booking.holdExpiresAt && (
+                      <p className="text-xs text-warning mt-2 bg-warning-soft/50 p-2 rounded-xl">
+                        <b>Hold expires:</b> {new Date(booking.holdExpiresAt).toLocaleString()}.
+                        Join unlocks after confirmation.
+                      </p>
+                    )}
+
                     {booking.cancellationReason && (
                       <p className="text-xs text-danger mt-2 bg-danger-soft/50 p-2 rounded-xl">
                         <b>Cancellation Reason:</b> {booking.cancellationReason}
@@ -373,8 +432,29 @@ export function CandidateSessionsManager() {
 
                 {/* Actions */}
                 <div className="flex flex-col sm:flex-row md:flex-col lg:flex-row items-end gap-2.5 shrink-0">
+                  {isHold && (
+                    <>
+                      <Link
+                        href={`/app/candidate/pay/${booking.id}`}
+                        className="px-3.5 py-2 rounded-xl bg-brand text-xs font-semibold text-inverse text-center w-full sm:w-auto"
+                      >
+                        {booking.status === 'payment_under_review'
+                          ? 'View payment status'
+                          : 'Pay / upload proof'}
+                      </Link>
+                      <span className="px-3.5 py-2 rounded-xl bg-surface-sunken text-xs font-semibold text-muted text-center w-full sm:w-auto">
+                        Join locked (hold)
+                      </span>
+                    </>
+                  )}
                   {isConfirmed && (
                     <>
+                      <Link
+                        href={`/interview/${booking.id}?role=candidate`}
+                        className="px-3.5 py-2 rounded-xl bg-brand text-xs font-semibold text-inverse text-center w-full sm:w-auto"
+                      >
+                        Join interview
+                      </Link>
                       <button
                         type="button"
                         onClick={() => {

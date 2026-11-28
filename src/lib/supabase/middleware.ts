@@ -54,18 +54,23 @@ export async function updateSession(request: NextRequest) {
     return NextResponse.redirect(url)
   }
 
-  // 2. Authenticated users trying to access login/register
-  if (effectiveUser && isAuthPage) {
-    const role = effectiveUser.user_metadata?.role || demoRole || 'candidate'
-    const url = request.nextUrl.clone()
-    if (role === 'admin') {
-      url.pathname = '/staff'
-    } else if (role === 'interviewer') {
-      url.pathname = '/app/interviewer'
-    } else {
-      url.pathname = '/app/candidate'
+  // 2. Real Supabase sessions skip login/register. Demo-role cookies do NOT —
+  // users must be able to reopen /login and pick Candidate / Interviewer / Admin again.
+  if (user && isAuthPage) {
+    const switchAccount = request.nextUrl.searchParams.get('switch') === '1'
+    if (!switchAccount) {
+      const role = user.user_metadata?.role || 'candidate'
+      const url = request.nextUrl.clone()
+      if (role === 'admin') {
+        url.pathname = '/staff'
+      } else if (role === 'interviewer') {
+        url.pathname = '/app/interviewer'
+      } else {
+        url.pathname = '/app/candidate'
+      }
+      url.search = ''
+      return NextResponse.redirect(url)
     }
-    return NextResponse.redirect(url)
   }
 
   // 3. Role-based isolation for protected routes

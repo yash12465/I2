@@ -164,21 +164,29 @@ export interface BookingRecord {
   scheduledTime: string
   durationMinutes: number
   status:
+    | 'hold'
     | 'pending'
     | 'confirmed'
     | 'cancelled'
     | 'completed'
     | 'rejected'
+    | 'expired'
     | 'rescheduled'
+    | 'reschedule_pending'
     | 'no_show'
     | 'slot_held'
     | 'payment_pending'
+    | 'payment_under_review'
     | 'in_progress'
     | 'declined'
     | 'disputed'
     | 'refunded'
   pricePaise: number
+  quotedPricePaise?: number
+  currency?: string
   platformFeePaise: number
+  holdExpiresAt?: string
+  idempotencyKey?: string
   startUtc?: string
   endUtc?: string
   cancellationReason?: string
@@ -200,6 +208,42 @@ export interface BookingRecord {
     improvementAreas: string
     suggestedNextPractice: string
   }
+}
+
+export interface PaymentSettings {
+  payeeName: string
+  upiId: string
+  qrImageUrl?: string | null
+  instructions: string
+  isActive: boolean
+  updatedAt?: string
+  updatedBy?: string
+}
+
+export interface PaymentRecord {
+  id: string
+  bookingId: string
+  amountPaise: number
+  currency: string
+  status: 'awaiting_payment' | 'under_review' | 'verified' | 'rejected'
+  proofStoragePath?: string | null
+  proofFileName?: string | null
+  proofMimeType?: string | null
+  payerReference?: string | null
+  submittedAt?: string | null
+  reviewedAt?: string | null
+  reviewedBy?: string | null
+  reviewNote?: string | null
+  createdAt?: string | null
+  updatedAt?: string | null
+}
+
+export interface BookingCheckout {
+  booking: BookingRecord
+  payment: PaymentRecord | null
+  settings: PaymentSettings
+  joinAllowed: boolean
+  requiresPayment: boolean
 }
 
 export interface AISessionTurn {
@@ -332,4 +376,3 @@ export interface CandidateScorecard {
   }
   detailedNotes?: string
 }
-

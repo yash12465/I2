@@ -9,6 +9,15 @@ export const API_BASE_URL =
 export const apiUrl = (path: string) =>
   `${API_BASE_URL}/api/v1${path.startsWith('/') ? path : `/${path}`}`
 
+/** WebSocket for native interview room signaling. Media stays peer-to-peer in browsers. */
+export const signalUrl = () => {
+  if (typeof window !== 'undefined') {
+    const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
+    return `${proto}//${window.location.host}/ws`
+  }
+  return `${(process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000').replace(/^http/, 'ws')}/ws`
+}
+
 type Envelope<T> = { success?: boolean; data?: T; error?: string }
 
 export class ApiError extends Error {

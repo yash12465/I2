@@ -2,9 +2,9 @@
 
 import { Briefcase, Info, Sparkles, Target, TriangleAlert } from 'lucide-react'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import type React from 'react'
-import { useState } from 'react'
+import { Suspense, useState } from 'react'
 import {
   checkPasswordStrength,
   PasswordStrengthMeter,
@@ -13,11 +13,15 @@ import { RippleButton } from '@/components/ui/RippleButton'
 import { getErrorMessage } from '@/lib/error-message'
 import { createClient } from '@/lib/supabase/client'
 
-export default function RegisterPage() {
+function RegisterForm() {
   const router = useRouter()
+  const searchParams = useSearchParams()
+  const roleParam = searchParams.get('role')
   const supabase = createClient()
 
-  const [role, setRole] = useState<'candidate' | 'interviewer'>('candidate')
+  const [role, setRole] = useState<'candidate' | 'interviewer'>(
+    roleParam === 'interviewer' ? 'interviewer' : 'candidate',
+  )
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -291,5 +295,19 @@ export default function RegisterPage() {
         </div>
       </div>
     </div>
+  )
+}
+
+export default function RegisterPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen flex items-center justify-center text-sm text-muted">
+          Loading sign up...
+        </div>
+      }
+    >
+      <RegisterForm />
+    </Suspense>
   )
 }

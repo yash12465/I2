@@ -21,7 +21,7 @@ export default function MentorProfilePage() {
 
 function MentorProfileView({ initialMentors }: { initialMentors: User[] }) {
   const params = useParams()
-  const { user, profile } = useAuth()
+  const { user, profile, session } = useAuth()
   const mentorId = params?.mentorSlug as string
 
   const mentor =
@@ -117,9 +117,17 @@ function MentorProfileView({ initialMentors }: { initialMentors: User[] }) {
     const candidateName = profile?.name || user?.user_metadata?.name || 'Aarav Kumar'
 
     try {
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+        'Idempotency-Key': `hold-${candidateId}-${selectedSlot.id || selectedSlot.date}-${selectedSlot.startTime}-${duration}`,
+      }
+      if (session?.access_token) {
+        headers.Authorization = `Bearer ${session.access_token}`
+      }
+
       const res = await fetch(apiUrl('/bookings'), {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({
           mentorId: mentor.id,
           candidateId,
@@ -147,7 +155,6 @@ function MentorProfileView({ initialMentors }: { initialMentors: User[] }) {
         setConfirmedBooking(data.data)
         setBookingStep('success')
       } else {
-        // Show conflict or error message
         setBookingError(
           data.error ||
             'The selected time slot is no longer available. Please select another slot.',
@@ -175,13 +182,13 @@ function MentorProfileView({ initialMentors }: { initialMentors: User[] }) {
 
         {bookingStep === 'success' && confirmedBooking ? (
           <div className="bg-surface p-10 rounded-3xl border border-border/90 shadow-sm text-center max-w-xl mx-auto animate-in fade-in zoom-in-95 duration-200">
-            <div className="w-16 h-16 rounded-full bg-success-soft text-success font-bold text-2xl flex items-center justify-center mx-auto mb-4">
+            <div className="w-16 h-16 rounded-full bg-warning-soft text-warning font-bold text-2xl flex items-center justify-center mx-auto mb-4">
               ✓
             </div>
-            <span className="inline-block px-3 py-1 rounded-full text-xs font-semibold uppercase tracking-wider bg-success-soft text-success border border-success-border">
-              BOOKING CONFIRMED · POSTGRESQL SECURED
+            <span className="inline-block px-3 py-1 rounded-full text-xs font-semibold uppercase tracking-wider bg-warning-soft text-warning border border-warning-border">
+              SLOT HELD · AWAITING CONFIRMATION
             </span>
-            <h1 className="text-2xl font-extrabold text-ink mt-3">Your mock session is booked!</h1>
+            <h1 className="text-2xl font-extrabold text-ink mt-3">Your slot is reserved</h1>
             <p className="text-sm text-body mt-2">
               Booking ID:{' '}
               <b className="text-ink font-mono text-base">{confirmedBooking.bookingRef}</b> with{' '}
@@ -202,30 +209,66 @@ function MentorProfileView({ initialMentors }: { initialMentors: User[] }) {
                 </span>
               </div>
               <div className="flex justify-between items-center pb-2 border-b border-border">
-                <span className="text-muted">Duration:</span>
+                <span className="text-muted">Quoted amount:</span>
                 <span className="font-semibold text-ink">
-                  {confirmedBooking.durationMinutes} Minutes
+                  ₹
+                  {(
+                    (confirmedBooking.quotedPricePaise ?? confirmedBooking.pricePaise) / 100
+                  ).toFixed(0)}
+                </span>
+              </div>
+              <div className="flex justify-between items-center pb-2 border-b border-border">
+                <span className="text-muted">Hold expires:</span>
+                <span className="font-semibold text-ink">
+                  {confirmedBooking.holdExpiresAt
+                    ? new Date(confirmedBooking.holdExpiresAt).toLocaleString()
+                    : 'Shortly'}
                 </span>
               </div>
               <div className="flex justify-between items-center">
                 <span className="text-muted">Status:</span>
-                <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-success-soft text-success">
-                  Confirmed
+                <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-warning-soft text-warning">
+                  Hold
                 </span>
               </div>
             </div>
 
             <p className="text-xs text-muted mb-6">
-              A calendar invite and in-app notification have been sent to you and {mentor.name}. The
-              video room becomes active 10 minutes prior to session start.
+              This slot is locked for you until the hold deadline. Join unlocks after the booking is
+              confirmed — not while it is only on hold.
             </p>
 
-            <div className="flex gap-3 justify-center">
+            <div className="flex gap-3 justify-center flex-wrap">
+              {(confirmedBooking.quotedPricePaise ?? confirmedBooking.pricePaise) > 0 &&
+              confirmedBooking.status !== 'confirmed' ? (
+                <Link
+                  href={`/app/candidate/pay/${confirmedBooking.id}`}
+                  className="px-5 py-2.5 rounded-xl bg-brand text-inverse font-medium text-xs hover:bg-brand-hover shadow-sm transition-colors"
+                >
+                  Pay with UPI / upload proof
+                </Link>
+              ) : confirmedBooking.status === 'confirmed' ? (
+                <Link
+                  href={`/interview/${confirmedBooking.id}?role=candidate`}
+                  className="px-5 py-2.5 rounded-xl bg-brand text-inverse font-medium text-xs hover:bg-brand-hover shadow-sm transition-colors"
+                >
+                  Open interview room
+                </Link>
+              ) : (
+                <button
+                  type="button"
+                  disabled
+                  className="px-5 py-2.5 rounded-xl bg-surface-sunken text-muted font-medium text-xs cursor-not-allowed"
+                  title="Join is available only after confirmation"
+                >
+                  Join locked until confirmed
+                </button>
+              )}
               <Link
                 href="/app/candidate"
-                className="px-5 py-2.5 rounded-xl bg-brand text-inverse font-medium text-xs hover:bg-brand-hover shadow-sm transition-colors"
+                className="px-5 py-2.5 rounded-xl border border-border text-body font-medium text-xs hover:bg-surface-soft transition-colors"
               >
-                Go to Candidate Dashboard →
+                Go to Candidate Dashboard
               </Link>
               <Link
                 href="/mentors"

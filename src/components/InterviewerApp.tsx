@@ -1,12 +1,22 @@
 'use client'
 
-import { Monitor } from 'lucide-react'
 import type React from 'react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { apiUrl } from '@/lib/api'
+import {
+  formatWhen,
+  loadBookings,
+  loadJson,
+  loadNotifications,
+  rupees,
+  type AppNotification,
+  type LiveBooking,
+} from '@/lib/portal'
 import { useAuth } from '@/lib/supabase/use-auth'
 import { useEscapeKey } from '@/lib/use-escape-key'
 import { InterviewerApprovalBanner } from './auth/InterviewerApprovalBanner'
 import { InterviewerScheduleManager } from './booking/InterviewerScheduleManager'
+import { InterviewCall } from './call/InterviewCall'
 import { usePrototypeState } from './PrototypeState'
 import { InterviewerProfileEditor } from './profile/InterviewerProfileEditor'
 import { AppearanceSettings } from './ui/AppearanceSettings'
@@ -807,37 +817,49 @@ const Title = ({
 
 function Dashboard({ go }: { go: (p: Page) => void }) {
   const { update } = usePrototypeState()
-  const [requests, setRequests] = useState([
-    {
-      id: 'IS-2051',
-      initials: 'NK',
-      name: 'Neha K.',
-      track: 'Project Defence',
-      time: '19 Jun · 5:30 PM',
-      status: 'pending',
-    },
-    {
-      id: 'IS-2056',
-      initials: 'VR',
-      name: 'Vikram R.',
-      track: 'Technical Deep Dive',
-      time: '21 Jun · 11:00 AM',
-      status: 'pending',
-    },
-  ])
+  const { user, profile } = useAuth()
+  const mentorId = user?.id || 'usr-mentor-1'
+  const [bookings, setBookings] = useState<LiveBooking[]>([])
+  const [rating, setRating] = useState('—')
+  const [reviewCount, setReviewCount] = useState(0)
   const [feedbackToast, setFeedbackToast] = useState('')
 
-  const handleAccept = (req: (typeof requests)[0]) => {
-    setRequests((prev) => prev.map((r) => (r.id === req.id ? { ...r, status: 'accepted' } : r)))
-    update({ bookingStatus: 'confirmed' }, `Accepted booking request from ${req.name}`)
-    setFeedbackToast(`Booking ${req.id} confirmed! Added to your schedule.`)
-    setTimeout(() => setFeedbackToast(''), 3000)
-  }
+  useEffect(() => {
+    loadBookings('interviewer', mentorId).then(setBookings)
+    loadJson<{ stats?: { averageRating: number; totalReviews: number } }>(
+      `/mentors/${mentorId}/reviews`,
+    ).then((json) => {
+      if (!json?.stats || !json.stats.totalReviews) return
+      setRating(String(json.stats.averageRating))
+      setReviewCount(json.stats.totalReviews)
+    })
+  }, [mentorId])
 
-  const handleDecline = (req: (typeof requests)[0]) => {
-    setRequests((prev) => prev.map((r) => (r.id === req.id ? { ...r, status: 'declined' } : r)))
-    update({}, `Declined booking request ${req.id}`)
-    setFeedbackToast(`Booking request ${req.id} declined.`)
+  const upcoming = bookings.filter((booking) => booking.status === 'confirmed')
+  const completed = bookings.filter((booking) => booking.status === 'completed')
+  const netPaise = completed.reduce(
+    (sum, booking) => sum + (booking.pricePaise - booking.platformFeePaise),
+    0,
+  )
+  const firstName = (profile?.name || 'Riya').split(' ')[0]
+  const nextBooking = upcoming[0]
+  const completion = bookings.length ? Math.round((completed.length / bookings.length) * 100) : 0
+
+  const handleDecline = async (booking: LiveBooking) => {
+    const res = await fetch(apiUrl(`/bookings/${booking.id}/cancel`), {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reason: 'Declined by interviewer', actor: 'interviewer' }),
+    })
+    if (!res.ok) {
+      setFeedbackToast('Could not decline that booking.')
+    } else {
+      setBookings((prev) =>
+        prev.map((item) => (item.id === booking.id ? { ...item, status: 'cancelled' } : item)),
+      )
+      update({}, `Declined booking ${booking.bookingRef}`)
+      setFeedbackToast(`Booking ${booking.bookingRef} declined.`)
+    }
     setTimeout(() => setFeedbackToast(''), 3000)
   }
 
@@ -845,8 +867,12 @@ function Dashboard({ go }: { go: (p: Page) => void }) {
     <>
       <Title
         eye="MONDAY, 16 JUNE"
-        title="Welcome back, Riya."
-        copy="Your next session is ready for preparation."
+        title={`Welcome back, ${firstName}.`}
+        copy={
+          nextBooking
+            ? `${nextBooking.candidateName} · ${formatWhen(nextBooking.scheduledDate, nextBooking.scheduledTime)}`
+            : 'Your next session is ready for preparation.'
+        }
         action={<Btn onClick={() => go('calendar')}>Manage availability</Btn>}
       />
       {feedbackToast && (
@@ -869,10 +895,10 @@ function Dashboard({ go }: { go: (p: Page) => void }) {
       </div>
       <div className="kpi-row interviewer-kpis">
         {[
-          ['4', 'Upcoming sessions', 'Next 7 days'],
-          ['18', 'Completed sessions', 'Last 30 days'],
-          ['4.8', 'Candidate rating', '12 reviews'],
-          ['₹12,840', 'Net earnings', 'Demo · 30 days'],
+          [String(upcoming.length), 'Upcoming sessions', 'Confirmed bookings'],
+          [String(completed.length), 'Completed sessions', 'With scorecards'],
+          [rating, 'Candidate rating', `${reviewCount} reviews`],
+          [rupees(netPaise), 'Net earnings', 'Completed sessions'],
         ].map((x, i) => (
           <button
             type="button"
@@ -895,7 +921,7 @@ function Dashboard({ go }: { go: (p: Page) => void }) {
           <div className="block-title">
             <div>
               <span className="label">SESSION ACTIVITY</span>
-              <h2>12 completed this month</h2>
+              <h2>{completed.length} completed</h2>
             </div>
             <select>
               <option>Last 30 days</option>
@@ -911,25 +937,42 @@ function Dashboard({ go }: { go: (p: Page) => void }) {
           </div>
         </section>
         <section className="earning-donut">
-          <span className="label">COMPLETION RATE · DEMO</span>
+          <span className="label">COMPLETION RATE</span>
           <div>
             <i />
             <strong>
-              92%<small>completed</small>
+              {completion}%<small>completed</small>
             </strong>
           </div>
-          <p>23 completed · 2 rescheduled</p>
+          <p>
+            {completed.length} completed · {bookings.length} total
+          </p>
           <button type="button" onClick={() => go('earnings')}>
             View earnings <IIcon name="arrow" />
           </button>
         </section>
       </div>
       <section className="next-session-mentor">
-        <div className="candidate-initial">AS</div>
+        <div className="candidate-initial">
+          {(nextBooking?.candidateName || 'IS')
+            .split(' ')
+            .map((part) => part[0])
+            .join('')
+            .slice(0, 2)}
+        </div>
         <div>
-          <span>NEXT SESSION · TOMORROW, 6:00 PM IST</span>
-          <h2>Technical Mock Interview</h2>
-          <p>Candidate: Aarav S. · Software Engineering · 45 minutes</p>
+          <span>
+            NEXT SESSION
+            {nextBooking
+              ? ` · ${formatWhen(nextBooking.scheduledDate, nextBooking.scheduledTime).toUpperCase()}`
+              : ''}
+          </span>
+          <h2>{nextBooking?.serviceName || 'No upcoming session'}</h2>
+          <p>
+            {nextBooking
+              ? `Candidate: ${nextBooking.candidateName} · ${nextBooking.trackTitle} · ${nextBooking.durationMinutes} minutes`
+              : 'New bookings appear here after a candidate reserves a slot.'}
+          </p>
         </div>
         <div>
           <small>PREPARATION BRIEF SHARED</small>
@@ -948,34 +991,30 @@ function Dashboard({ go }: { go: (p: Page) => void }) {
             View all
           </button>
         </div>
-        {requests.map((r) => (
-          <div key={r.id}>
-            <span>{r.initials}</span>
-            <b>{r.name}</b>
-            <small>{r.track}</small>
-            <small>{r.time}</small>
-            {r.status === 'pending' ? (
-              <>
-                <button type="button" onClick={() => handleDecline(r)}>
-                  Decline
-                </button>
-                <button type="button" onClick={() => handleAccept(r)}>
-                  Accept
-                </button>
-              </>
-            ) : (
-              <span
-                style={{
-                  fontSize: 'var(--text-xs)',
-                  fontWeight: 700,
-                  color: r.status === 'accepted' ? 'var(--success)' : 'var(--text-subtle)',
-                }}
-              >
-                {r.status === 'accepted' ? 'Accepted ✓' : 'Declined'}
+        {upcoming.length === 0 ? (
+          <p>No open booking requests. Confirmed sessions show up as soon as a candidate books you.</p>
+        ) : (
+          upcoming.map((booking) => (
+            <div key={booking.id}>
+              <span>
+                {booking.candidateName
+                  .split(' ')
+                  .map((part) => part[0])
+                  .join('')
+                  .slice(0, 2)}
               </span>
-            )}
-          </div>
-        ))}
+              <b>{booking.candidateName}</b>
+              <small>{booking.trackTitle}</small>
+              <small>{formatWhen(booking.scheduledDate, booking.scheduledTime)}</small>
+              <button type="button" onClick={() => handleDecline(booking)}>
+                Decline
+              </button>
+              <button type="button" onClick={() => go('bookings')}>
+                Open
+              </button>
+            </div>
+          ))
+        )}
       </section>
     </>
   )
@@ -1101,12 +1140,11 @@ function BookingDetail({ go }: { go: (p: Page) => void }) {
 }
 
 function SessionRoom({ go }: { go: (p: Page) => void }) {
-  const [mic, setMic] = useState(true)
-  const [camera, setCamera] = useState(true)
-  const [sharing, setSharing] = useState(false)
-  const [captions, setCaptions] = useState(false)
+  const { profile, user } = useAuth()
   const [ended, setEnded] = useState(false)
   const [tab, setTab] = useState('Brief')
+  const [roomId, setRoomId] = useState('practice-interview')
+  const displayName = profile?.name || user?.user_metadata?.name || 'Interviewer'
 
   return (
     <div className="mentor-room">
@@ -1116,96 +1154,27 @@ function SessionRoom({ go }: { go: (p: Page) => void }) {
           <b>InterviewSetu</b>
         </button>
         <div>
-          <b>Technical Mock Interview</b>
-          <span>Aarav S. · Demo video room</span>
+          <b>Live interview</b>
+          <span>
+            Room{' '}
+            <input
+              value={roomId}
+              onChange={(event) => setRoomId(event.target.value.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 80))}
+              className="w-40 border-b border-border bg-transparent text-xs text-ink"
+              aria-label="Interview room code"
+            />
+          </span>
         </div>
-        <strong>32:18</strong>
-        <span className="connection">
-          <i /> Stable connection
-        </span>
       </header>
       <main>
         <section>
-          <div className={`candidate-video ${camera ? '' : 'off'}`}>
-            <span>AS</span>
-            <small>Candidate · Aarav S.</small>
-            <div className="self-video">
-              <span>RM</span>
-              <small>You {camera ? '' : '(Video off)'}</small>
-            </div>
-            {sharing && (
-              <div
-                style={{
-                  position: 'absolute',
-                  top: '16px',
-                  right: '16px',
-                  background: 'var(--brand)',
-                  color: 'var(--text-inverse)',
-                  padding: '6px 12px',
-                  borderRadius: '8px',
-                  fontSize: 'var(--text-xs)',
-                  fontWeight: 700,
-                }}
-              >
-                <Monitor size={16} style={{ verticalAlign: '-3px', marginRight: 6 }} />
-                Screen Sharing Active
-              </div>
-            )}
-            {captions && (
-              <div
-                style={{
-                  position: 'absolute',
-                  bottom: '30px',
-                  left: '20px',
-                  right: '20px',
-                  background: 'var(--overlay)',
-                  color: 'var(--text-inverse)',
-                  padding: '10px 14px',
-                  borderRadius: '10px',
-                  fontSize: 'var(--text-xs)',
-                  lineHeight: 1.4,
-                  backdropFilter: 'blur(4px)',
-                }}
-              >
-                <b style={{ color: 'var(--brand-strong)' }}>Aarav S.:</b> "In our architecture, we
-                used PostgreSQL with read replicas to guarantee ACID compliance for transactions..."
-              </div>
-            )}
-            <em>Recording off · Consent not provided</em>
-          </div>
-          <div className="call-controls">
-            <button type="button" onClick={() => setMic(!mic)} className={!mic ? 'off' : ''}>
-              <IIcon name="mic" />
-              <span>{mic ? 'Mute' : 'Unmute'}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setCamera(!camera)}
-              className={!camera ? 'off' : ''}
-            >
-              <IIcon name="camera" />
-              <span>{camera ? 'Stop video' : 'Start video'}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setSharing(!sharing)}
-              className={sharing ? 'active' : ''}
-            >
-              <IIcon name="grid" />
-              <span>{sharing ? 'Stop sharing' : 'Share screen'}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setCaptions(!captions)}
-              className={captions ? 'active' : ''}
-            >
-              <IIcon name="card" />
-              <span>{captions ? 'Captions ON' : 'Captions'}</span>
-            </button>
-            <button type="button" className="end" onClick={() => setEnded(true)}>
-              End session
-            </button>
-          </div>
+          <InterviewCall
+            key={roomId}
+            roomId={roomId || 'practice-interview'}
+            name={String(displayName)}
+            role="interviewer"
+            onLeave={() => setEnded(true)}
+          />
         </section>
         <aside>
           <div className="app-tabs">
@@ -1258,7 +1227,7 @@ function SessionRoom({ go }: { go: (p: Page) => void }) {
         <div className="room-modal">
           <div>
             <h2>End this session?</h2>
-            <p>The call will close and you’ll move to the feedback scorecard. Recording is off.</p>
+            <p>The call will close and you’ll move to the feedback scorecard.</p>
             <Btn quiet onClick={() => setEnded(false)}>
               Continue session
             </Btn>
@@ -1713,14 +1682,36 @@ function SimplePage({ page }: { page: Page }) {
 }
 
 function Earnings() {
+  const { user } = useAuth()
+  const mentorId = user?.id || 'usr-mentor-1'
+  const [bookings, setBookings] = useState<LiveBooking[]>([])
+
+  useEffect(() => {
+    loadBookings('interviewer', mentorId).then(setBookings)
+  }, [mentorId])
+
+  const gross = bookings.reduce((sum, booking) => sum + (booking.pricePaise || 0), 0)
+  const fees = bookings.reduce((sum, booking) => sum + (booking.platformFeePaise || 0), 0)
+  const settled = bookings.filter((booking) => booking.status === 'completed')
+  const pending = bookings.filter((booking) => booking.status === 'confirmed')
+  const net = settled.reduce(
+    (sum, booking) => sum + (booking.pricePaise - booking.platformFeePaise),
+    0,
+  )
+  const pendingNet = pending.reduce(
+    (sum, booking) => sum + (booking.pricePaise - booking.platformFeePaise),
+    0,
+  )
+  const rows = bookings.slice(0, 8)
+
   return (
     <>
       <div className="kpi-row">
         {[
-          ['₹16,050', 'Gross earnings'],
-          ['₹3,210', 'Demo platform fee'],
-          ['₹12,840', 'Net earnings'],
-          ['₹3,596', 'Pending payout'],
+          [rupees(gross), 'Gross earnings'],
+          [rupees(fees), 'Platform fee'],
+          [rupees(net), 'Net earnings'],
+          [rupees(pendingNet), 'Pending payout'],
         ].map((x, i) => (
           <button type="button" key={x[1]} onClick={() => alert(`Filter applied for ${x[1]}`)}>
             <span className={`kpi-icon k${i}`}>
@@ -1729,7 +1720,7 @@ function Earnings() {
             <div>
               <strong>{x[0]}</strong>
               <b>{x[1]}</b>
-              <small>June · Demo</small>
+              <small>From your bookings</small>
             </div>
           </button>
         ))}
@@ -1752,8 +1743,8 @@ function Earnings() {
       </section>
       <section className="invoice-table">
         <div>
-          <h2>Demo transactions</h2>
-          <span>DEMO DATA</span>
+          <h2>Session payouts</h2>
+          <span>{rows.length === 0 ? 'NO BOOKINGS YET' : `${rows.length} SHOWN`}</span>
         </div>
         <header>
           <span>Date</span>
@@ -1762,17 +1753,21 @@ function Earnings() {
           <span>Net</span>
           <span>Status</span>
         </header>
-        {[
-          ['18 Jun', 'IS-2048', '₹1,199', '₹959', 'Pending'],
-          ['12 Jun', 'IS-2022', '₹799', '₹639', 'Demo paid'],
-          ['08 Jun', 'IS-2014', '₹1,199', '₹959', 'Demo paid'],
-        ].map((x) => (
-          <div key={x[1]}>
-            {x.map((v) => (
-              <span key={v}>{v}</span>
-            ))}
+        {rows.length === 0 ? (
+          <div>
+            <span>No paid sessions yet. Completed bookings will list their payout here.</span>
           </div>
-        ))}
+        ) : (
+          rows.map((booking) => (
+            <div key={booking.id}>
+              <span>{formatWhen(booking.scheduledDate, booking.scheduledTime)}</span>
+              <span>{booking.bookingRef}</span>
+              <span>{rupees(booking.pricePaise)}</span>
+              <span>{rupees(booking.pricePaise - booking.platformFeePaise)}</span>
+              <span>{booking.status}</span>
+            </div>
+          ))
+        )}
       </section>
     </>
   )
@@ -1785,17 +1780,48 @@ function Reviews({
   onReply: (name: string) => void
   onReport: (name: string) => void
 }) {
+  const { user } = useAuth()
+  const mentorId = user?.id || 'usr-mentor-1'
+  const [stats, setStats] = useState({ averageRating: 0, totalReviews: 0, technicalAverage: 0, communicationAverage: 0 })
+  const [reviews, setReviews] = useState<
+    { id: string; candidateName: string; rating: number; reviewText: string }[]
+  >([])
+
+  useEffect(() => {
+    loadJson<{
+      stats?: {
+        averageRating: number
+        totalReviews: number
+        technicalAverage: number
+        communicationAverage: number
+      }
+      data?: { id: string; candidateName: string; rating: number; reviewText: string }[]
+    }>(`/mentors/${mentorId}/reviews`).then((json) => {
+      if (!json) return
+      if (json.stats) setStats(json.stats)
+      if (Array.isArray(json.data)) setReviews(json.data)
+    })
+  }, [mentorId])
+
+  const cards = reviews.length
+    ? reviews.map((review) => [review.candidateName, `${review.rating}/5`, review.reviewText] as const)
+    : []
+
   return (
     <>
       <section className="review-summary">
         <div>
-          <strong>4.8</strong>
-          <span>Average from 12 sample reviews</span>
+          <strong>{stats.totalReviews ? stats.averageRating : '—'}</strong>
+          <span>
+            {stats.totalReviews
+              ? `Average from ${stats.totalReviews} reviews`
+              : 'No published reviews yet'}
+          </span>
         </div>
         {[
-          ['Clarity', '4.9'],
-          ['Usefulness', '4.8'],
-          ['Professionalism', '4.9'],
+          ['Technical', stats.totalReviews ? String(stats.technicalAverage) : '—'],
+          ['Communication', stats.totalReviews ? String(stats.communicationAverage) : '—'],
+          ['Overall', stats.totalReviews ? String(stats.averageRating) : '—'],
         ].map((x) => (
           <div key={x[0]}>
             <b>{x[1]}</b>
@@ -1803,15 +1829,16 @@ function Reviews({
           </div>
         ))}
       </section>
-      {[
-        [
-          'Aarav S.',
-          'Technical Mock',
-          '“The follow-up questions helped me explain my choices much more clearly.”',
-        ],
-        ['Neha K.', 'Project Defence', '“Specific feedback and practical next steps.”'],
-      ].map((x) => (
-        <section className="review-card" key={x[0]}>
+      {cards.length === 0 ? (
+        <section className="review-card">
+          <div>
+            <h3>Reviews appear after a completed session</h3>
+            <p>Candidates can leave a rating once their booking is finished.</p>
+          </div>
+        </section>
+      ) : (
+        cards.map((x) => (
+        <section className="review-card" key={x[2]}>
           <div className="candidate-initial">
             {x[0]
               .split(' ')
@@ -1819,7 +1846,7 @@ function Reviews({
               .join('')}
           </div>
           <div>
-            <span>VISIBLE SAMPLE REVIEW · {x[1]}</span>
+            <span>PUBLISHED REVIEW · {x[1]}</span>
             <h3>{x[0]}</h3>
             <p>{x[2]}</p>
             <button type="button" onClick={() => onReply(x[0])}>
@@ -1830,38 +1857,38 @@ function Reviews({
             </button>
           </div>
         </section>
-      ))}
+        ))
+      )}
     </>
   )
 }
 
 function MentorNotifications() {
-  const [items, setItems] = useState([
+  const { user } = useAuth()
+  const [items, setItems] = useState<
+    { title: string; desc: string; time: string; read: boolean }[]
+  >([
     {
-      title: 'New booking request',
-      desc: 'Neha K. requested Project Defence · 19 June',
+      title: 'Booking alerts',
+      desc: 'New reservations show here when a candidate books you.',
       time: 'Today',
       read: false,
-    },
-    {
-      title: 'Session reminder',
-      desc: 'Aarav S. · Tomorrow at 6:00 PM IST',
-      time: 'Today',
-      read: false,
-    },
-    {
-      title: 'Feedback due',
-      desc: 'Complete feedback for booking IS-2039',
-      time: 'Earlier',
-      read: false,
-    },
-    {
-      title: 'Demo payout update',
-      desc: 'Sample payout marked processed',
-      time: 'Earlier',
-      read: true,
     },
   ])
+
+  useEffect(() => {
+    loadNotifications(user?.id || 'usr-mentor-1').then((notes: AppNotification[]) => {
+      if (notes.length === 0) return
+      setItems(
+        notes.map((note) => ({
+          title: note.title,
+          desc: note.message,
+          time: note.createdAt ? new Date(note.createdAt).toLocaleString('en-IN') : 'Recent',
+          read: Boolean(note.isRead),
+        })),
+      )
+    })
+  }, [user?.id])
 
   return (
     <section className="mentor-notifications">
@@ -1893,6 +1920,7 @@ function MentorNotifications() {
 }
 
 function MentorSettings({ onSave }: { onSave: () => void }) {
+  const { user } = useAuth()
   const [tab, setTab] = useState('Account')
   return (
     <div className="settings-layout">
@@ -1925,7 +1953,7 @@ function MentorSettings({ onSave }: { onSave: () => void }) {
         {tab === 'Appearance' ? (
           <AppearanceSettings />
         ) : tab === 'Notifications' ? (
-          <NotificationPreferencesCard userId="usr-mentor-1" />
+          <NotificationPreferencesCard userId={user?.id || 'usr-mentor-1'} />
         ) : (
           <>
             <div className="setting-toggles">
@@ -1962,8 +1990,19 @@ function MentorSettings({ onSave }: { onSave: () => void }) {
 
 export default function InterviewerApp({ exit }: { exit: () => void }) {
   const { data, update } = usePrototypeState()
-  const [approved, setApproved] = useState(data.interviewerStatus === 'approved')
+  const { profile } = useAuth()
+  const verification = profile?.interviewer_profile?.verificationStatus
+  const alreadyIn =
+    data.interviewerStatus === 'approved' ||
+    verification === 'approved' ||
+    verification === 'submitted' ||
+    verification === 'under_review'
+  const [approved, setApproved] = useState(alreadyIn)
   const [page, setPage] = useState<Page>('dashboard')
+
+  useEffect(() => {
+    if (alreadyIn) setApproved(true)
+  }, [alreadyIn])
 
   if (!approved)
     return (

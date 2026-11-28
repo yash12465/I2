@@ -47,11 +47,19 @@ export function AdminBookingsManager() {
   const total = bookings.length
   const confirmedCount = bookings.filter((b) => b.status === 'confirmed').length
   const pendingCount = bookings.filter(
-    (b) => b.status === 'pending' || b.status === 'slot_held',
+    (b) =>
+      b.status === 'pending' ||
+      b.status === 'slot_held' ||
+      b.status === 'hold' ||
+      b.status === 'payment_pending' ||
+      b.status === 'payment_under_review',
+  ).length
+  const holdCount = bookings.filter(
+    (b) => b.status === 'hold' || b.status === 'slot_held' || b.status === 'payment_pending',
   ).length
   const rescheduledCount = bookings.filter((b) => b.status === 'rescheduled').length
   const cancelledCount = bookings.filter(
-    (b) => b.status === 'cancelled' || b.status === 'rejected',
+    (b) => b.status === 'cancelled' || b.status === 'rejected' || b.status === 'expired',
   ).length
   const completedCount = bookings.filter((b) => b.status === 'completed').length
   const totalFeesPaise = bookings.reduce((sum, b) => sum + (b.platformFeePaise || 0), 0)
@@ -183,11 +191,9 @@ export function AdminBookingsManager() {
           <span className="text-xs text-success">Active sessions</span>
         </div>
         <div className="bg-surface p-4 rounded-2xl border border-brand-tint bg-brand-soft/20 shadow-sm">
-          <span className="text-xs font-semibold text-brand-strong uppercase">
-            Pending Requests
-          </span>
+          <span className="text-xs font-semibold text-brand-strong uppercase">Holds / Pending</span>
           <p className="text-xl font-extrabold text-brand-strong mt-1">{pendingCount}</p>
-          <span className="text-xs text-brand-strong">Awaiting acceptance</span>
+          <span className="text-xs text-brand-strong">{holdCount} active holds</span>
         </div>
         <div className="bg-surface p-4 rounded-2xl border border-warning-border bg-warning-soft/20 shadow-sm">
           <span className="text-xs font-semibold text-warning uppercase">Rescheduled</span>
@@ -219,9 +225,11 @@ export function AdminBookingsManager() {
           >
             <option value="all">All Statuses ({total})</option>
             <option value="confirmed">Confirmed ({confirmedCount})</option>
+            <option value="hold">Hold ({holdCount})</option>
             <option value="pending">Pending ({pendingCount})</option>
             <option value="rescheduled">Rescheduled ({rescheduledCount})</option>
             <option value="cancelled">Cancelled ({cancelledCount})</option>
+            <option value="expired">Expired</option>
             <option value="completed">Completed ({completedCount})</option>
           </select>
         </div>
@@ -299,18 +307,21 @@ export function AdminBookingsManager() {
                     <td className="py-3.5 px-4">
                       <span
                         className={`text-xs font-bold uppercase tracking-wider px-2 py-0.5 rounded-full ${
-                          b.status === 'confirmed'
+                          b.status === 'confirmed' || b.status === 'in_progress'
                             ? 'bg-success-soft text-success'
-                            : b.status === 'rescheduled'
+                            : b.status === 'rescheduled' ||
+                                b.status === 'hold' ||
+                                b.status === 'slot_held' ||
+                                b.status === 'payment_pending'
                               ? 'bg-warning-soft text-warning'
                               : b.status === 'pending'
                                 ? 'bg-brand-soft text-brand-strong'
-                                : b.status === 'cancelled'
+                                : b.status === 'cancelled' || b.status === 'expired'
                                   ? 'bg-danger-soft text-danger'
                                   : 'bg-surface-sunken text-body'
                         }`}
                       >
-                        {b.status}
+                        {b.status === 'hold' || b.status === 'slot_held' ? 'Hold' : b.status}
                       </span>
                     </td>
                     <td className="py-3.5 px-4 text-right">

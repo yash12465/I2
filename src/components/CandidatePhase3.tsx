@@ -1,7 +1,10 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { loadNotifications, type AppNotification } from '@/lib/portal'
+import { useAuth } from '@/lib/supabase/use-auth'
 import { CandidateSessionsManager } from './booking/CandidateSessionsManager'
+import { CandidateProfileEditor } from './profile/CandidateProfileEditor'
 import { usePrototypeState } from './PrototypeState'
 import { AppearanceSettings } from './ui/AppearanceSettings'
 import { NotificationPreferencesCard } from './notifications/NotificationPreferencesCard'
@@ -1159,21 +1162,35 @@ export function SessionDetail() {
 }
 
 export function Notifications({ go }: { go?: Go }) {
-  const [read, setRead] = useState<number[]>([2])
-  const items = [
+  const { user } = useAuth()
+  const [read, setRead] = useState<number[]>([])
+  const [items, setItems] = useState<string[][]>([
     [
       'Your mock report is ready',
-      'Project explanation mock · 74/100 illustrative score',
-      'Today, 10:42 AM',
+      'Project explanation mock · practice score is ready to review',
+      'Today',
     ],
-    ['Mentor session confirmed', 'Project Defence Mock · 18 June at 6:00 PM IST', 'Today, 9:15 AM'],
+    ['Mentor session confirmed', 'Open My Sessions to manage the booking', 'Today'],
     [
       'Continue your preparation plan',
-      'Your next activity is a 12-minute guided practice.',
+      'Your next activity is a guided practice.',
       'Yesterday',
     ],
-    ['Lesson completed', 'Use STAR without sounding scripted', '14 June'],
-  ]
+  ])
+
+  useEffect(() => {
+    loadNotifications(user?.id || 'usr-cand-1').then((notes: AppNotification[]) => {
+      if (notes.length === 0) return
+      setItems(
+        notes.map((note) => [
+          note.title,
+          note.message,
+          note.createdAt ? new Date(note.createdAt).toLocaleString('en-IN') : 'Recent',
+        ]),
+      )
+      setRead(notes.map((note, index) => (note.isRead ? index : -1)).filter((index) => index >= 0))
+    })
+  }, [user?.id])
   return (
     <>
       <Title
@@ -1476,7 +1493,7 @@ export function Phase3Page({ page, go }: { page: string; go: Go }) {
   if (page === 'answerLab') return <AnswerLab />
   if (page === 'questions') return <QuestionBank go={go} />
   if (page === 'question') return <QuestionDetail go={go} />
-  if (page === 'profile') return <Profile />
+  if (page === 'profile') return <CandidateProfileEditor />
   if (page === 'saved') return <Saved go={go} />
   if (page === 'sessions') return <Sessions />
   if (page === 'sessionDetail') return <SessionDetail />

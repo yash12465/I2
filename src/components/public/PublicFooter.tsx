@@ -54,7 +54,7 @@ export function PublicFooter() {
           </p>
           <div className="site-footer-status">
             <i />
-            <span>All systems operational · LiveKit WebRTC & AI active</span>
+            <span>All systems operational · Native interview calls and AI practice</span>
           </div>
         </div>
 

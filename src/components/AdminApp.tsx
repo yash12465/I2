@@ -1,12 +1,14 @@
 'use client'
 
 import type React from 'react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { api } from '@/lib/api'
 import { useAuth } from '@/lib/supabase/use-auth'
 
 import { AdminUserManagement } from './admin/AdminUserManagement'
 import { AdminVerificationQueue } from './admin/AdminVerificationQueue'
 import { AdminBookingsManager } from './booking/AdminBookingsManager'
+import { AdminPaymentsManager } from './booking/AdminPaymentsManager'
 import { AdminSupportDesk } from './admin/AdminSupportDesk'
 import { AdminReviewModeration } from './admin/AdminReviewModeration'
 import { AdminAIDiagnostics } from './admin/AdminAIDiagnostics'
@@ -388,6 +390,70 @@ const Title = ({
 
 function Overview({ go, act }: { go: (p: Page) => void; act: (x: string) => void }) {
   const [timeframe, setTimeframe] = useState('Last 30 days')
+  const [kpis, setKpis] = useState([
+    ['2,486', 'Total candidates', '+126 this month', 'users'],
+    ['74', 'Active interviewers', '68 verified', 'verification'],
+    ['8', 'Applications pending', 'Oldest: 3 days', 'verification'],
+    ['1,204', 'Interviews completed', '30-day window', 'analytics'],
+    ['31', 'Upcoming sessions', 'Next 7 days', 'bookings'],
+    ['3', 'Reported issues', '2 high priority', 'moderation'],
+  ])
+  const [queue, setQueue] = useState<string[][]>([
+    ['RM', 'Riya Mehta', 'Professional', 'Software & IT', 'Submitted 3d ago'],
+    ['AK', 'Arjun Khanna', 'Faculty', 'Teaching & Academia', 'Submitted 2d ago'],
+    ['PS', 'Priya Shah', 'Exam-cleared', 'Government', 'Submitted 1d ago'],
+  ])
+
+  useEffect(() => {
+    api<{
+      metrics: {
+        totalCandidates: number
+        candidatesActiveThisMonth: number
+        activeInterviewers: number
+        pendingApplications: number
+        interviewsCompleted: number
+        upcomingSessionsCount: number
+        reportedIssuesCount: number
+      }
+      applicationsSummary: {
+        name: string
+        category?: string
+        domains?: string[]
+        verificationStatus?: string
+      }[]
+    }>('/admin/overview')
+      .then((data) => {
+        const metrics = data.metrics
+        setKpis([
+          [metrics.totalCandidates.toLocaleString('en-IN'), 'Total candidates', `+${metrics.candidatesActiveThisMonth} this month`, 'users'],
+          [String(metrics.activeInterviewers), 'Active interviewers', 'Approved mentors', 'verification'],
+          [String(metrics.pendingApplications), 'Applications pending', 'Verification queue', 'verification'],
+          [metrics.interviewsCompleted.toLocaleString('en-IN'), 'Interviews completed', 'Bookings and practice', 'analytics'],
+          [String(metrics.upcomingSessionsCount), 'Upcoming sessions', 'Confirmed', 'bookings'],
+          [String(metrics.reportedIssuesCount), 'Reported issues', 'Open moderation', 'moderation'],
+        ])
+        const pending = (data.applicationsSummary || []).filter(
+          (item) => item.verificationStatus === 'submitted' || item.verificationStatus === 'under_review',
+        )
+        const source = pending.length > 0 ? pending : data.applicationsSummary || []
+        if (source.length === 0) return
+        setQueue(
+          source.slice(0, 5).map((item) => [
+            item.name
+              .split(' ')
+              .map((part) => part[0])
+              .join('')
+              .slice(0, 2)
+              .toUpperCase(),
+            item.name,
+            item.category || 'Mentor',
+            (item.domains || []).slice(0, 2).join(', ') || 'General',
+            item.verificationStatus || 'Submitted',
+          ]),
+        )
+      })
+      .catch(() => {})
+  }, [])
 
   return (
     <>
@@ -420,14 +486,7 @@ function Overview({ go, act }: { go: (p: Page) => void; act: (x: string) => void
         }
       />
       <div className="admin-kpis">
-        {[
-          ['2,486', 'Total candidates', '+126 this month', 'users'],
-          ['74', 'Active interviewers', '68 verified', 'verification'],
-          ['8', 'Applications pending', 'Oldest: 3 days', 'verification'],
-          ['1,204', 'Interviews completed', '30-day demo', 'analytics'],
-          ['31', 'Upcoming sessions', 'Next 7 days', 'bookings'],
-          ['3', 'Reported issues', '2 high priority', 'moderation'],
-        ].map((x, i) => (
+        {kpis.map((x, i) => (
           <button type="button" onClick={() => go(x[3] as Page)} key={x[1]}>
             <span className={`ak${i}`}>
               <AIcon name={['users', 'shield', 'card', 'check', 'calendar', 'bell'][i]} />
@@ -506,17 +565,13 @@ function Overview({ go, act }: { go: (p: Page) => void; act: (x: string) => void
           <div className="admin-block-head">
             <div>
               <span>VERIFICATION QUEUE</span>
-              <h2>8 applications need review</h2>
+              <h2>{queue.length} applications in view</h2>
             </div>
             <button type="button" onClick={() => go('verification')}>
               View queue
             </button>
           </div>
-          {[
-            ['RM', 'Riya Mehta', 'Professional', 'Software & IT', 'Submitted 3d ago'],
-            ['AK', 'Arjun Khanna', 'Faculty', 'Teaching & Academia', 'Submitted 2d ago'],
-            ['PS', 'Priya Shah', 'Exam-cleared', 'Government', 'Submitted 1d ago'],
-          ].map((x) => (
+          {queue.map((x) => (
             <button type="button" onClick={() => go('verification')} key={x[1]}>
               <span>{x[0]}</span>
               <div>
@@ -1238,7 +1293,7 @@ export default function AdminApp({ exit = () => (location.href = '/') }: { exit?
     ) : page === 'bookings' ? (
       <AdminBookingsManager />
     ) : page === 'payments' ? (
-      <Operations page={page} act={act} />
+      <AdminPaymentsManager />
     ) : page === 'moderation' ? (
       <AdminModerationHub />
     ) : (

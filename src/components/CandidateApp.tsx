@@ -1,6 +1,16 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { api } from '@/lib/api'
+import {
+  formatWhen,
+  loadBookings,
+  loadPractice,
+  type LiveBooking,
+  type PracticeReport,
+  type PracticeSession,
+} from '@/lib/portal'
+import { createClient } from '@/lib/supabase/client'
 import { useAuth } from '@/lib/supabase/use-auth'
 import { Phase3Page } from './CandidatePhase3'
 import { usePrototypeState } from './PrototypeState'
@@ -188,9 +198,16 @@ function AppButton({
   )
 }
 
-function Onboarding({ done, exit }: { done: () => void; exit: () => void }) {
+function Onboarding({
+  done,
+  exit,
+}: {
+  done: (answers: string[]) => void
+  exit: () => void
+}) {
   const [step, setStep] = useState(1)
   const [choice, setChoice] = useState('')
+  const [answers, setAnswers] = useState<string[]>([])
   const content = [
     {
       title: 'What are you preparing for?',
@@ -259,10 +276,13 @@ function Onboarding({ done, exit }: { done: () => void; exit: () => void }) {
     },
   ][step - 1]
   const next = () => {
-    if (step === 6) done()
+    const nextAnswers = [...answers]
+    nextAnswers[step - 1] = choice
+    setAnswers(nextAnswers)
+    if (step === 6) done(nextAnswers)
     else {
       setStep(step + 1)
-      setChoice('')
+      setChoice(nextAnswers[step] || '')
     }
   }
   return (
@@ -471,13 +491,35 @@ function Shell({
 }
 
 function Dashboard({ go }: { go: (p: Page) => void }) {
+  const { user, profile } = useAuth()
+  const candidateId = user?.id || 'usr-cand-1'
+  const [bookings, setBookings] = useState<LiveBooking[]>([])
+  const [sessions, setSessions] = useState<PracticeSession[]>([])
+
+  useEffect(() => {
+    loadBookings('candidate', candidateId).then(setBookings)
+    loadPractice(candidateId).then(setSessions)
+  }, [candidateId])
+
+  const firstName = (profile?.name || user?.user_metadata?.name || 'Aarav').split(' ')[0]
+  const trackName = profile?.candidate_profile?.targetTrack || 'Software Engineering'
+  const today = new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })
+  const upcoming = bookings.filter((booking) => booking.status === 'confirmed')
+  const nextBooking = upcoming[0]
+  const completedPractice = sessions.filter((session) => session.status === 'completed' || session.scoreOverall)
+  const minutes = sessions.reduce((sum, session) => sum + (session.durationMinutes || 0), 0)
+
   return (
     <>
       <div className="app-page-title">
         <div>
-          <p>MONDAY, 16 JUNE</p>
-          <h1>Good morning, Aarav.</h1>
-          <span>Your next step is to practise explaining your project clearly.</span>
+          <p>{today.toUpperCase()}</p>
+          <h1>Good morning, {firstName}.</h1>
+          <span>
+            {nextBooking
+              ? `Next mentor session: ${nextBooking.serviceName} · ${formatWhen(nextBooking.scheduledDate, nextBooking.scheduledTime)}`
+              : 'Your next step is to practise explaining your project clearly.'}
+          </span>
         </div>
         <div>
           <AppButton quiet onClick={() => go('preparation')}>
@@ -491,20 +533,20 @@ function Dashboard({ go }: { go: (p: Page) => void }) {
       <div className="track-context">
         <span>ACTIVE TRACK</span>
         <button type="button" onClick={() => go('tracks')}>
-          Software Engineering <b>⌄</b>
+          {trackName} <b>⌄</b>
         </button>
       </div>
       <div className="kpi-row">
         {[
-          ['8', 'Mock interviews', '2 this month'],
-          ['165', 'Practice minutes', '35 this week'],
-          ['3', 'Topics to revisit', 'View priorities'],
-          ['6/10', 'Learning plan', '60% complete'],
+          [String(completedPractice.length), 'Mock interviews', `${upcoming.length} mentor sessions booked`],
+          [String(minutes || 0), 'Practice minutes', 'Across saved sessions'],
+          [String(profile?.candidate_profile?.skills?.length || 0), 'Skills on profile', 'View priorities'],
+          [`${upcoming.length}`, 'Upcoming sessions', 'Mentor bookings'],
         ].map((x, i) => (
           <button
             type="button"
             key={x[1]}
-            onClick={() => go(i === 2 ? 'progress' : i === 3 ? 'preparation' : 'history')}
+            onClick={() => go(i === 2 ? 'profile' : i === 3 ? 'sessions' : 'history')}
           >
             <span className={`kpi-icon k${i}`}>
               <CIcon name={['mic', 'clock', 'target', 'check'][i]} />
@@ -831,10 +873,12 @@ function InterviewRoom({
   complete,
   exit,
   customConfig,
+  candidateId,
 }: {
-  complete: () => void
+  complete: (report: PracticeReport | null) => void
   exit: () => void
   customConfig?: { roleTitle: string; questions: string[] } | null
+  candidateId: string
 }) {
   const [state, setState] = useState<'ready' | 'listening' | 'saved' | 'paused'>('ready')
   const [question, setQuestion] = useState(1)
@@ -842,6 +886,7 @@ function InterviewRoom({
   const [typedText, setTypedText] = useState('')
   const [repeating, setRepeating] = useState(false)
   const [sessionId, setSessionId] = useState<string | null>(null)
+  const [liveQuestion, setLiveQuestion] = useState<string | null>(null)
   const [transcript, setTranscript] = useState<Array<{ speaker: string; text: string }>>([])
 
   const defaultQuestions = [
@@ -856,25 +901,29 @@ function InterviewRoom({
       : defaultQuestions
 
   const trackTitle = customConfig?.roleTitle || 'Software Engineering'
+  const questionScript = questions.join('|')
 
-  // Initialize session on mount
   useEffect(() => {
+    const openingTopic = questionScript.split('|')[0] || 'Live AI Practice Session'
     fetch('/api/v1/interviews/session', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
+        candidateId,
         trackTitle,
         mode: 'Realistic Mock',
-        topic: 'Live AI Practice Session',
+        topic: openingTopic,
         durationMinutes: 20,
       }),
     })
       .then((res) => res.json())
       .then((data) => {
         if (data?.data?.id) setSessionId(data.data.id)
+        const opening = data?.data?.turns?.[0]?.text
+        if (typeof opening === 'string' && opening) setLiveQuestion(opening)
       })
       .catch(() => {})
-  }, [trackTitle])
+  }, [candidateId, trackTitle, questionScript])
 
   // Speech recognition when state is listening
   useEffect(() => {
@@ -916,7 +965,7 @@ function InterviewRoom({
 
   const save = async () => {
     setState('saved')
-    const currentQ = questions[question - 1] || 'Describe your technical approach.'
+    const currentQ = liveQuestion || questions[question - 1] || 'Describe your technical approach.'
     const answerToSubmit =
       typedText.trim() ||
       'I evaluated the architecture alternatives and selected the approach that balanced maintainability with minimal query latency.'
@@ -929,9 +978,11 @@ function InterviewRoom({
     ])
 
     // Call backend turn if session active
+    let followUp = ''
+    let finished = false
     if (sessionId) {
       try {
-        await fetch('/api/v1/interviews/turn', {
+        const turnRes = await fetch('/api/v1/interviews/turn', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -939,18 +990,27 @@ function InterviewRoom({
             answerText: answerToSubmit,
           }),
         })
+        const turnJson = await turnRes.json()
+        followUp = turnJson?.data?.interviewerTurn?.text || ''
+        finished = Boolean(turnJson?.data?.isComplete)
       } catch (err) {
         console.error('Turn submission error:', err)
       }
     }
 
-    setTimeout(() => {
-      if (question >= questions.length) {
+    setTimeout(async () => {
+      if (finished || question >= questions.length) {
+        let report: PracticeReport | null = null
         if (sessionId) {
-          fetch(`/api/v1/interviews/${sessionId}/report`).catch(() => {})
+          try {
+            report = await api<PracticeReport>(`/interviews/${sessionId}/report`)
+          } catch {
+            report = null
+          }
         }
-        complete()
+        complete(report)
       } else {
+        if (followUp) setLiveQuestion(followUp)
         setQuestion(question + 1)
         setState('ready')
         setTypedText('')
@@ -975,7 +1035,7 @@ function InterviewRoom({
           <button type="button" onClick={() => setState(state === 'paused' ? 'ready' : 'paused')}>
             <CIcon name="pause" />
           </button>
-          <button type="button" onClick={complete}>
+          <button type="button" onClick={() => complete(null)}>
             End interview
           </button>
         </div>
@@ -999,7 +1059,7 @@ function InterviewRoom({
           </div>
           <div className="question-box">
             <small>CURRENT QUESTION</small>
-            <h1>{questions[question - 1]}</h1>
+            <h1>{liveQuestion || questions[question - 1]}</h1>
             <button type="button" onClick={handleRepeat}>
               {repeating ? 'Replaying question...' : 'Repeat question'}
             </button>
@@ -1099,15 +1159,63 @@ function InterviewRoom({
   )
 }
 
-function Report({ go }: { go: (p: Page) => void }) {
+function Report({ go, report }: { go: (p: Page) => void; report: PracticeReport | null }) {
   const [exported, setExported] = useState(false)
+  const [loaded, setLoaded] = useState<PracticeReport | null>(report)
+  const { user } = useAuth()
+
+  useEffect(() => {
+    if (report) {
+      setLoaded(report)
+      return
+    }
+    loadPractice(user?.id || 'usr-cand-1').then((sessions) => {
+      const latest = sessions.find((session) => session.report || session.scoreOverall)
+      if (!latest) return
+      setLoaded({
+        sessionId: latest.sessionId || latest.id || '',
+        trackTitle: latest.trackTitle,
+        mode: latest.mode,
+        topic: latest.topic,
+        durationMinutes: latest.durationMinutes,
+        scoreOverall: latest.scoreOverall,
+        completedAt: latest.completedAt,
+        report: latest.report,
+      })
+    })
+  }, [report, user?.id])
+
+  const body = loaded?.report
+  const score = loaded?.scoreOverall ?? body?.rubricScores?.[0]?.score ?? 74
+  const strengths = body?.strengths?.length
+    ? body.strengths
+    : ['Clear project context and goal', 'Calm, concise communication', 'Relevant answer to follow-ups']
+  const opportunities = body?.improvementOpportunities?.length
+    ? body.improvementOpportunities
+    : ['Name your individual decisions', 'Explain one technical trade-off', 'Use a measurable outcome']
+  const rubric = body?.rubricScores?.length
+    ? body.rubricScores
+    : [
+        { dimension: 'Relevance', score: 82, maxScore: 100, feedback: '' },
+        { dimension: 'Structure', score: 74, maxScore: 100, feedback: '' },
+        { dimension: 'Specificity', score: 61, maxScore: 100, feedback: '' },
+        { dimension: 'Technical accuracy', score: 76, maxScore: 100, feedback: '' },
+        { dimension: 'Communication', score: 81, maxScore: 100, feedback: '' },
+      ]
+  const breakdowns = body?.questionBreakdowns?.length ? body.questionBreakdowns : null
+  const when = loaded?.completedAt
+    ? new Date(loaded.completedAt).toLocaleString('en-IN', { day: 'numeric', month: 'short' })
+    : 'Latest session'
+
   return (
     <>
       <div className="app-page-title report-title">
         <div>
-          <p>REPORT / SOFTWARE ENGINEERING</p>
-          <h1>Project explanation mock</h1>
-          <span>16 June 2025 · 18 minutes · Realistic mock</span>
+          <p>REPORT / {(loaded?.trackTitle || 'SOFTWARE ENGINEERING').toUpperCase()}</p>
+          <h1>{loaded?.topic || 'Project explanation mock'}</h1>
+          <span>
+            {when} · {loaded?.durationMinutes || 18} minutes · {loaded?.mode || 'Realistic mock'}
+          </span>
         </div>
         <AppButton quiet onClick={() => setExported(true)}>
           {exported ? '✓ Report exported' : 'Export demo report'}
@@ -1117,7 +1225,8 @@ function Report({ go }: { go: (p: Page) => void }) {
         <div>
           <small>PRACTICE PERFORMANCE</small>
           <strong>
-            74<span>/100</span>
+            {score}
+            <span>/100</span>
           </strong>
           <p>Illustrative practice score against calibrated rubric dimensions.</p>
         </div>
@@ -1134,13 +1243,10 @@ function Report({ go }: { go: (p: Page) => void }) {
       </div>
       <section className="executive">
         <span className="label">EXECUTIVE SUMMARY</span>
-        <h2>
-          Your answers were clear and relevant. The biggest opportunity is making your personal
-          contribution more specific.
-        </h2>
+        <h2>{body?.summary || 'Your answers were clear and relevant. The biggest opportunity is making your personal contribution more specific.'}</h2>
         <p>
-          You explained the project context and outcome well. In follow-up questions, name the
-          decision you owned and why you chose it.
+          {body?.summary ||
+            'You explained the project context and outcome well. In follow-up questions, name the decision you owned and why you chose it.'}
         </p>
         <div>
           <AppButton onClick={() => go('setup')}>Practise weak areas</AppButton>
@@ -1152,11 +1258,7 @@ function Report({ go }: { go: (p: Page) => void }) {
       <div className="report-columns">
         <section>
           <span className="label good">WHAT WORKED</span>
-          {[
-            'Clear project context and goal',
-            'Calm, concise communication',
-            'Relevant answer to follow-ups',
-          ].map((x) => (
+          {strengths.map((x) => (
             <p key={x}>
               <CIcon name="check" />
               {x}
@@ -1165,11 +1267,7 @@ function Report({ go }: { go: (p: Page) => void }) {
         </section>
         <section>
           <span className="label warm">OPPORTUNITIES</span>
-          {[
-            'Name your individual decisions',
-            'Explain one technical trade-off',
-            'Use a measurable outcome',
-          ].map((x, i) => (
+          {opportunities.map((x, i) => (
             <p key={x}>
               <b>0{i + 1}</b>
               {x}
@@ -1182,47 +1280,44 @@ function Report({ go }: { go: (p: Page) => void }) {
           <span className="label">ILLUSTRATIVE PRACTICE RUBRIC</span>
           <h2>Skill dimensions</h2>
         </div>
-        {[
-          ['Relevance', 82],
-          ['Structure', 74],
-          ['Specificity', 61],
-          ['Technical accuracy', 76],
-          ['Communication', 81],
-        ].map((x) => (
-          <div key={x[0]}>
-            <span>{x[0]}</span>
+        {rubric.map((item) => (
+          <div key={item.dimension}>
+            <span>{item.dimension}</span>
             <i>
-              <em style={{ width: `${x[1]}%` }} />
+              <em style={{ width: `${item.score}%` }} />
             </i>
-            <b>{x[1]}</b>
+            <b>{item.score}</b>
           </div>
         ))}
       </section>
       <section className="question-review">
         <span className="label">QUESTION-BY-QUESTION</span>
         <h2>Review your answers</h2>
-        {[
-          'Tell me about a project where you made an important technical decision.',
-          'What trade-off led you to choose that approach?',
-          'How did you measure whether your solution worked?',
-        ].map((x, i) => (
-          <details key={x} open={i === 0}>
+        {(breakdowns ||
+          [
+            {
+              questionNumber: 1,
+              questionText: 'Tell me about a project where you made an important technical decision.',
+              candidateAnswer:
+                'In my final-year project, I worked with the team to simplify our data model and deliver a more reliable first version.',
+              score: 76,
+              critique: '',
+              suggestion:
+                'Add the exact decision you owned, the alternative you considered, and one measurable outcome.',
+            },
+          ]
+        ).map((item, i) => (
+          <details key={item.questionText} open={i === 0}>
             <summary>
-              <span>0{i + 1}</span>
-              <b>{x}</b>
-              <em>{[76, 69, 78][i]} / 100</em>
+              <span>0{item.questionNumber || i + 1}</span>
+              <b>{item.questionText}</b>
+              <em>{item.score} / 100</em>
             </summary>
             <div>
               <h4>Your answer</h4>
-              <p>
-                In my final-year project, I worked with the team to simplify our data model and
-                deliver a more reliable first version.
-              </p>
+              <p>{item.candidateAnswer}</p>
               <h4>Suggested improvement</h4>
-              <p>
-                Add the exact decision you owned, the alternative you considered, and one measurable
-                outcome.
-              </p>
+              <p>{item.suggestion || item.critique}</p>
               <button type="button" onClick={() => go('setup')}>
                 Retry this question <CIcon name="arrow" />
               </button>
@@ -1235,12 +1330,28 @@ function Report({ go }: { go: (p: Page) => void }) {
 }
 
 function History({ go }: { go: (p: Page) => void }) {
-  const rows = [
+  const { user } = useAuth()
+  const [rows, setRows] = useState<string[][]>([
     ['16 Jun', 'Project explanation', 'Realistic mock', '18 min', '74'],
-    ['07 Jun', 'Technical fundamentals', 'Guided practice', '22 min', '68'],
-    ['28 May', 'Behavioural & HR', 'Realistic mock', '17 min', '63'],
-    ['19 May', 'Project defence', 'Quick practice', '8 min', '52'],
-  ]
+  ])
+
+  useEffect(() => {
+    loadPractice(user?.id || 'usr-cand-1').then((sessions) => {
+      if (sessions.length === 0) return
+      setRows(
+        sessions.map((session) => [
+          session.createdAt
+            ? new Date(session.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
+            : 'Recent',
+          session.topic || session.trackTitle || 'Practice session',
+          session.mode || 'Realistic mock',
+          `${session.durationMinutes || 0} min`,
+          String(session.scoreOverall ?? '—'),
+        ]),
+      )
+    })
+  }, [user?.id])
+
   return (
     <>
       <div className="app-page-title">
@@ -1485,6 +1596,23 @@ function Tracks({ go }: { go: (p: Page) => void }) {
     ['Campus Placements', '35%', 'Last practised 12 days ago'],
     ['Communication & Structure', '20%', 'Last practised 3 weeks ago'],
   ])
+  const [catalog, setCatalog] = useState([
+    'UPSC Civil Services',
+    'Banking PO',
+    'Data Analytics',
+    'MBA Case Interviews',
+  ])
+
+  useEffect(() => {
+    api<{ title: string }[]>('/tracks')
+      .then((tracks) => {
+        if (!Array.isArray(tracks) || tracks.length === 0) return
+        setCatalog(tracks.map((track) => track.title))
+        setList(tracks.slice(0, 6).map((track) => [track.title, 'Active', 'From the catalogue']))
+        setActive(tracks[0]?.title || 'Software Engineering')
+      })
+      .catch(() => {})
+  }, [])
 
   const addGoal = (title: string) => {
     if (!list.find((item) => item[0] === title)) {
@@ -1525,7 +1653,7 @@ function Tracks({ go }: { go: (p: Page) => void }) {
           >
             Choose goal to add:
           </span>
-          {['UPSC Civil Services', 'Banking PO', 'Data Analytics', 'MBA Case Interviews'].map(
+          {catalog.map(
             (g) => (
               <button
                 type="button"
@@ -1586,9 +1714,12 @@ export default function CandidateApp({
   startFresh?: boolean
 }) {
   const { data, update } = usePrototypeState()
+  const { user, profile, refreshProfile } = useAuth()
+  const candidateId = user?.id || 'usr-cand-1'
   const [onboarded, setOnboarded] = useState(startFresh ? false : data.onboardingComplete)
   const [page, setPage] = useState<Page>('dashboard')
   const [showJdModal, setShowJdModal] = useState(false)
+  const [latestReport, setLatestReport] = useState<PracticeReport | null>(null)
   const [customSessionConfig, setCustomSessionConfig] = useState<{
     roleTitle: string
     questions: string[]
@@ -1597,9 +1728,26 @@ export default function CandidateApp({
   if (!onboarded) {
     return (
       <Onboarding
-        done={() => {
+        done={async (answers) => {
           setOnboarded(true)
           update({ onboardingComplete: true }, 'Candidate completed onboarding')
+          if (!user) return
+          const mode = answers[3]?.includes('Text only') ? 'text' : 'both'
+          const supabase = createClient()
+          await supabase
+            .from('users')
+            .update({
+              candidate_profile: {
+                ...(profile?.candidate_profile || {}),
+                targetRole: answers[0],
+                targetTrack: answers[1],
+                preferredMode: mode,
+                bio: answers[4],
+                skills: answers[5] ? [answers[5]] : profile?.candidate_profile?.skills || [],
+              },
+            })
+            .eq('id', user.id)
+          await refreshProfile()
         }}
         exit={exit}
       />
@@ -1608,8 +1756,10 @@ export default function CandidateApp({
   if (page === 'session') {
     return (
       <InterviewRoom
+        candidateId={candidateId}
         customConfig={customSessionConfig}
-        complete={() => {
+        complete={(report) => {
+          if (report) setLatestReport(report)
           update({ completedMocks: data.completedMocks + 1 }, 'Candidate completed AI mock')
           setPage('report')
         }}
@@ -1627,7 +1777,7 @@ export default function CandidateApp({
         onOpenJdMatcher={() => setShowJdModal(true)}
       />
     ) : page === 'report' ? (
-      <Report go={setPage} />
+      <Report go={setPage} report={latestReport} />
     ) : page === 'history' ? (
       <History go={setPage} />
     ) : page === 'progress' ? (

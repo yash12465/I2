@@ -4,11 +4,15 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import { RippleButton } from '@/components/ui/RippleButton'
+import { createClient } from '@/lib/supabase/client'
+import { useAuth } from '@/lib/supabase/use-auth'
 
 export default function CandidateOnboardingPage() {
   const router = useRouter()
+  const { user, profile, refreshProfile } = useAuth()
   const [step, setStep] = useState(1)
   const [choice, setChoice] = useState('')
+  const [answers, setAnswers] = useState<string[]>([])
 
   const steps = [
     {
@@ -79,13 +83,46 @@ export default function CandidateOnboardingPage() {
 
   const current = steps[step - 1]
 
-  const handleNext = () => {
-    if (step === 6) {
-      router.push('/app/candidate')
-    } else {
+  const handleNext = async () => {
+    const nextAnswers = [...answers]
+    nextAnswers[step - 1] = choice
+    setAnswers(nextAnswers)
+    if (step < 6) {
       setStep(step + 1)
-      setChoice('')
+      setChoice(nextAnswers[step] || '')
+      return
     }
+
+    try {
+      const saved = localStorage.getItem('interviewsetu-prototype-v1')
+      const current = saved ? JSON.parse(saved) : {}
+      localStorage.setItem(
+        'interviewsetu-prototype-v1',
+        JSON.stringify({ ...current, onboardingComplete: true }),
+      )
+    } catch {
+      // The workspace still opens if storage is blocked.
+    }
+
+    if (user) {
+      const mode = nextAnswers[3]?.includes('Text typing') ? 'text' : 'both'
+      const supabase = createClient()
+      await supabase
+        .from('users')
+        .update({
+          candidate_profile: {
+            ...(profile?.candidate_profile || {}),
+            targetRole: nextAnswers[0],
+            targetTrack: nextAnswers[1],
+            preferredMode: mode,
+            bio: nextAnswers[4],
+            skills: nextAnswers[5] ? [nextAnswers[5]] : profile?.candidate_profile?.skills || [],
+          },
+        })
+        .eq('id', user.id)
+      await refreshProfile()
+    }
+    router.push('/app/candidate')
   }
 
   return (

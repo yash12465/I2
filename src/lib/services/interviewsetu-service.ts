@@ -325,6 +325,12 @@ export const InterviewSetuService = {
     return aiSessions.get(sessionId)
   },
 
+  listAISessions: (candidateId?: string) => {
+    const all = [...aiSessions.values()]
+    const filtered = candidateId ? all.filter((session) => session.candidateId === candidateId) : all
+    return filtered.sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
+  },
+
   submitAITurn: (sessionId: string, candidateAnswer: string) => {
     const session = aiSessions.get(sessionId)
     if (!session) return null

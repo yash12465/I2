@@ -30,6 +30,7 @@ export function RippleButton({
   onClick,
   disabled,
   asLinkHref,
+  type = 'button',
   ...rest
 }: RippleButtonProps) {
   const [ripples, setRipples] = useState<RippleItem[]>([])
@@ -82,9 +83,10 @@ export function RippleButton({
 
   // Variant styling classes
   const variantStyles = {
-    primary: 'bg-brand text-inverse shadow-sm hover:bg-brand-hover border-transparent',
+    primary:
+      'bg-brand text-inverse shadow-sm hover:bg-brand-hover hover:shadow-md border-transparent',
     secondary:
-      'bg-surface text-ink border border-border/90 shadow-sm hover:border-brand-tint hover:bg-surface-soft',
+      'bg-surface text-ink border border-border/90 shadow-sm hover:border-brand hover:bg-brand-soft hover:text-brand-strong',
     quiet: 'bg-surface-sunken/80 text-body hover:bg-border border-transparent',
     danger: 'bg-danger-solid text-inverse shadow-md hover:opacity-90',
     ghost: 'bg-transparent text-body hover:bg-surface-sunken/70 border-transparent',
@@ -101,7 +103,7 @@ export function RippleButton({
       <span className="relative z-10 flex items-center justify-center gap-2">
         {children}
         {icon && (
-          <span className="inline-flex transition-transform group-hover:translate-x-0.5">
+          <span className="inline-flex transition-transform duration-200 ease-out group-hover:translate-x-1">
             {icon}
           </span>
         )}
@@ -138,7 +140,7 @@ export function RippleButton({
 
   return (
     <button
-      type="button"
+      type={type}
       ref={buttonRef}
       disabled={disabled}
       onClick={handleClick}

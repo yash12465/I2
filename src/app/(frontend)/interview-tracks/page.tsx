@@ -89,7 +89,7 @@ export default function InterviewTracksPage() {
                   View Track Details →
                 </Link>
                 <Link
-                  href="/app/candidate"
+                  href="/login?redirectTo=/app/candidate"
                   className="py-2.5 px-3 rounded-xl bg-brand-soft hover:bg-brand-tint/40 text-brand-strong text-xs font-bold transition-colors"
                 >
                   Practise

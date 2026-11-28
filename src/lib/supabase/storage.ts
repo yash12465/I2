@@ -101,6 +101,41 @@ export async function uploadAvatar(file: File, userId: string): Promise<StorageU
 }
 
 /**
+ * Upload payment proof screenshot (private verification_documents bucket).
+ */
+export async function uploadPaymentProof(
+  file: File,
+  userId: string,
+  bookingId: string,
+): Promise<StorageUploadResult> {
+  const supabase = createClient()
+  const sanitizedName = file.name.replace(/[^a-zA-Z0-9.-]/g, '_')
+  const filePath = `${userId}/payment_${bookingId}_${Date.now()}_${sanitizedName}`
+
+  const { data, error } = await supabase.storage
+    .from('verification_documents')
+    .upload(filePath, file, {
+      cacheControl: '3600',
+      upsert: true,
+    })
+
+  if (error) {
+    throw error
+  }
+
+  const { data: signedData } = await supabase.storage
+    .from('verification_documents')
+    .createSignedUrl(data.path, 3600)
+
+  return {
+    path: data.path,
+    name: file.name,
+    size: file.size,
+    signedUrl: signedData?.signedUrl,
+  }
+}
+
+/**
  * Get signed URL for a private storage object (resume or verification document)
  */
 export async function getSignedUrl(
