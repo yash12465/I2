@@ -57,9 +57,10 @@ function LoginForm() {
   const router = useRouter()
   const searchParams = useSearchParams()
   const redirectTo = searchParams.get('redirectTo') || ''
+  const isDemoMode = process.env.NODE_ENV === 'development'
 
-  const [email, setEmail] = useState(roles[0].email)
-  const [password, setPassword] = useState(roles[0].pass)
+  const [email, setEmail] = useState(isDemoMode ? roles[0].email : '')
+  const [password, setPassword] = useState(isDemoMode ? roles[0].pass : '')
   const [showPassword, setShowPassword] = useState(false)
   const [rolePreset, setRolePreset] = useState<RoleId>('candidate')
   const [loading, setLoading] = useState(false)
@@ -104,7 +105,16 @@ function LoginForm() {
   }
 
   const resolveTarget = (userRole: string, defaultTarget?: string) => {
-    if (redirectTo) return redirectTo
+    if (redirectTo) {
+      try {
+        const target = new URL(redirectTo, window.location.origin)
+        if (target.origin === window.location.origin) {
+          return `${target.pathname}${target.search}${target.hash}`
+        }
+      } catch {
+        // Ignore malformed redirect targets and use the role's default page.
+      }
+    }
     if (defaultTarget) return defaultTarget
     if (userRole === 'admin') return '/staff'
     if (userRole === 'interviewer') return '/app/interviewer'
@@ -118,6 +128,7 @@ function LoginForm() {
   }
 
   const enterAsRole = (id: RoleId) => {
+    if (!isDemoMode) return
     const role = roles.find((item) => item.id === id)
     if (!role) return
     selectRole(id)
@@ -139,7 +150,9 @@ function LoginForm() {
       return
     }
 
-    const demo = roles.find((role) => role.email === email.trim() && role.pass === password)
+    const demo = isDemoMode
+      ? roles.find((role) => role.email === email.trim() && role.pass === password)
+      : undefined
     if (demo) {
       enterAsRole(demo.id)
       return
@@ -198,20 +211,22 @@ function LoginForm() {
           </strong>
         </Link>
         <span className="eyebrow mt-4 mb-2 inline-flex items-center gap-1.5">
-          <Sparkles size={12} /> Choose who you are · then enter
+          <Sparkles size={12} /> {isDemoMode ? 'Choose who you are · then enter' : 'Welcome back'}
         </span>
         <h1 className="text-2xl sm:text-3xl font-extrabold text-ink tracking-tight">
           Sign in to your InterviewSetu workspace
         </h1>
         <p className="mt-2 text-xs sm:text-sm text-muted max-w-lg mx-auto">
-          Pick Candidate, Interviewer, or Admin. Your choice fills the form and stays until you
-          change it.
+          {isDemoMode
+            ? 'Pick a demo role or sign in with your account.'
+            : 'Sign in with your InterviewSetu account.'}
         </p>
       </div>
 
       <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-3xl relative">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-6">
-          {roles.map((role) => {
+        {isDemoMode && (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-6">
+            {roles.map((role) => {
             const selected = rolePreset === role.id
             return (
               <button
@@ -247,31 +262,34 @@ function LoginForm() {
               </button>
             )
           })}
-        </div>
+          </div>
+        )}
 
         <div
           className={`bg-surface py-8 px-6 shadow-lg rounded-3xl border border-border/80 sm:px-10 transition-shadow duration-300 ${
             flash ? 'ring-2 ring-brand shadow-xl' : ''
           }`}
         >
-          <div className="flex flex-wrap items-center justify-between gap-3 mb-6 pb-4 border-b border-border-soft">
-            <div className="flex items-center gap-3">
-              <current.icon size={24} className="text-brand-strong" />
-              <div>
-                <span className="text-xs font-bold uppercase tracking-wider text-brand-strong block">
-                  Active role
-                </span>
-                <h4 className="text-sm font-bold text-ink m-0">
-                  {current.title} · {current.subtitle}
-                </h4>
+          {isDemoMode && (
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-6 pb-4 border-b border-border-soft">
+              <div className="flex items-center gap-3">
+                <current.icon size={24} className="text-brand-strong" />
+                <div>
+                  <span className="text-xs font-bold uppercase tracking-wider text-brand-strong block">
+                    Active role
+                  </span>
+                  <h4 className="text-sm font-bold text-ink m-0">
+                    {current.title} · {current.subtitle}
+                  </h4>
+                </div>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <RippleButton variant="secondary" size="sm" onClick={() => enterAsRole(current.id)}>
+                  Enter as {current.title}
+                </RippleButton>
               </div>
             </div>
-            <div className="flex flex-wrap gap-2">
-              <RippleButton variant="secondary" size="sm" onClick={() => enterAsRole(current.id)}>
-                Enter as {current.title}
-              </RippleButton>
-            </div>
-          </div>
+          )}
 
           {error && (
             <div className="mb-5 p-3 rounded-xl bg-danger-soft border border-danger-border text-xs text-danger flex flex-col gap-2">
@@ -339,11 +357,11 @@ function LoginForm() {
               </Link>
             </div>
             <RippleButton type="submit" variant="primary" size="md" fullWidth disabled={loading}>
-              {loading ? 'Signing in…' : `Sign in as ${current.title}`}
+              {loading ? 'Signing in…' : isDemoMode ? `Sign in as ${current.title}` : 'Sign in'}
             </RippleButton>
           </form>
 
-          <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-2">
+          {isDemoMode && <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-2">
             <Link
               href="/interview/practice-interview?role=candidate"
               className="rounded-xl border border-border px-3 py-2.5 text-xs font-semibold text-center hover:bg-brand-soft/40"
@@ -356,7 +374,7 @@ function LoginForm() {
             >
               Test interviewer video room
             </Link>
-          </div>
+          </div>}
 
           <div className="mt-6 pt-5 border-t border-border-soft grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs text-center">
             <Link
