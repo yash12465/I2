@@ -36,7 +36,14 @@ export interface InterviewerProfile {
   title: string
   category: 'professional' | 'exam_cleared' | 'faculty' | 'coach'
   domains: string[]
-  verificationStatus: 'draft' | 'submitted' | 'under_review' | 'needs_information' | 'approved' | 'rejected' | 'suspended'
+  verificationStatus:
+    | 'draft'
+    | 'submitted'
+    | 'under_review'
+    | 'needs_information'
+    | 'approved'
+    | 'rejected'
+    | 'suspended'
   verificationBadge: boolean
   experienceYears: string
   languages: string[]
@@ -89,7 +96,6 @@ export interface QuestionItem {
   commonPitfalls: string
   sourceType: 'expert_authored' | 'public_historical' | 'ai_practice'
   sourceCitation?: string
-  isSaved?: boolean
   timesPractised: number
 }
 
@@ -151,7 +157,17 @@ export interface BookingRecord {
   scheduledDate: string
   scheduledTime: string
   durationMinutes: number
-  status: 'slot_held' | 'payment_pending' | 'confirmed' | 'in_progress' | 'completed' | 'declined' | 'cancelled' | 'disputed' | 'refunded' | 'no_show'
+  status:
+    | 'slot_held'
+    | 'payment_pending'
+    | 'confirmed'
+    | 'in_progress'
+    | 'completed'
+    | 'declined'
+    | 'cancelled'
+    | 'disputed'
+    | 'refunded'
+    | 'no_show'
   pricePaise: number
   platformFeePaise: number
   briefShared: {
@@ -183,7 +199,13 @@ export interface AISessionRecord {
   id: string
   candidateId: string
   trackTitle: string
-  mode: 'Learn-As-You-Go' | 'Realistic Mock' | 'Technical Deep Dive' | 'Behavioural / HR' | 'Panel Simulation' | 'Resume-Based'
+  mode:
+    | 'Learn-As-You-Go'
+    | 'Realistic Mock'
+    | 'Technical Deep Dive'
+    | 'Behavioural / HR'
+    | 'Panel Simulation'
+    | 'Resume-Based'
   topic: string
   durationMinutes: number
   status: 'ready' | 'in_progress' | 'paused' | 'evaluating' | 'completed'
@@ -214,7 +236,13 @@ export interface AuditLogEvent {
   actorRole: string
   action: string
   targetResource: string
-  category: 'Verification' | 'Sensitive access' | 'Operations' | 'Content' | 'AI Governance' | 'Security'
+  category:
+    | 'Verification'
+    | 'Sensitive access'
+    | 'Operations'
+    | 'Content'
+    | 'AI Governance'
+    | 'Security'
   reason?: string
 }
 
@@ -229,17 +257,40 @@ export const initialTracks: InterviewTrack[] = [
     title: 'UPSC Personality Test (Civil Services)',
     category: 'Government',
     copy: 'DAF-linked discussion, balanced reasoning and situational governance questions.',
-    description: 'The Union Public Service Commission Civil Services Examination Personality Test evaluates intellectual qualities, social traits, moral integrity and balanced judgement.',
-    skills: ['Detailed Application Form (DAF)', 'Current Affairs & Policy', 'Situational Judgement', 'Balanced Reasoning'],
+    description:
+      'The Union Public Service Commission Civil Services Examination Personality Test evaluates intellectual qualities, social traits, moral integrity and balanced judgement.',
+    skills: [
+      'Detailed Application Form (DAF)',
+      'Current Affairs & Policy',
+      'Situational Judgement',
+      'Balanced Reasoning',
+    ],
     icon: '✦',
     interviewApplicable: true,
-    applicabilityNote: 'Phase 3 of Civil Services Examination. Carries 275 marks in final merit ranking.',
+    applicabilityNote:
+      'Phase 3 of Civil Services Examination. Carries 275 marks in final merit ranking.',
     lastReviewed: '2026-06-12',
     officialAuthority: 'Union Public Service Commission (UPSC)',
     selectionStages: [
-      { name: 'Preliminary Examination', type: 'written', hasInterview: false, description: 'Objective GS + CSAT screening test.' },
-      { name: 'Mains Examination', type: 'written', hasInterview: false, description: '9 descriptive written papers totaling 1750 marks.' },
-      { name: 'Personality Test / Interview', type: 'interview', hasInterview: true, description: 'Comprehensive board interview in New Delhi for shortlisted candidates (275 marks).' },
+      {
+        name: 'Preliminary Examination',
+        type: 'written',
+        hasInterview: false,
+        description: 'Objective GS + CSAT screening test.',
+      },
+      {
+        name: 'Mains Examination',
+        type: 'written',
+        hasInterview: false,
+        description: '9 descriptive written papers totaling 1750 marks.',
+      },
+      {
+        name: 'Personality Test / Interview',
+        type: 'interview',
+        hasInterview: true,
+        description:
+          'Comprehensive board interview in New Delhi for shortlisted candidates (275 marks).',
+      },
     ],
     recommendedLessons: ['Structure balanced opinions', 'Handle follow-up questions'],
     availableMentorsCount: 8,
@@ -250,19 +301,49 @@ export const initialTracks: InterviewTrack[] = [
     title: 'Software Engineering & System Design',
     category: 'Technical',
     copy: 'Explain your thinking across data structures, system design, code trade-offs and project defence.',
-    description: 'Designed for early and mid-career software engineers preparing for product companies, startups and engineering roles in India and globally.',
-    skills: ['Project Defence', 'Architecture Trade-offs', 'DSA Problem Walkthrough', 'Concurrency & DBMS'],
+    description:
+      'Designed for early and mid-career software engineers preparing for product companies, startups and engineering roles in India and globally.',
+    skills: [
+      'Project Defence',
+      'Architecture Trade-offs',
+      'DSA Problem Walkthrough',
+      'Concurrency & DBMS',
+    ],
     icon: '⌘',
     interviewApplicable: true,
-    applicabilityNote: 'Core multi-round process across technical screenings, coding rounds and system design evaluations.',
+    applicabilityNote:
+      'Core multi-round process across technical screenings, coding rounds and system design evaluations.',
     lastReviewed: '2026-06-14',
     selectionStages: [
-      { name: 'Online Assessment', type: 'written', hasInterview: false, description: 'Coding algorithms & CS fundamentals.' },
-      { name: 'Technical Round 1 (DSA)', type: 'interview', hasInterview: true, description: 'Live problem solving, complexity analysis and thinking aloud.' },
-      { name: 'Technical Round 2 (Systems/Projects)', type: 'interview', hasInterview: true, description: 'Deep dive into architecture, DB schema and personal contributions.' },
-      { name: 'Bar Raiser / Engineering Manager', type: 'interview', hasInterview: true, description: 'Behavioural, collaboration, trade-offs and team alignment.' },
+      {
+        name: 'Online Assessment',
+        type: 'written',
+        hasInterview: false,
+        description: 'Coding algorithms & CS fundamentals.',
+      },
+      {
+        name: 'Technical Round 1 (DSA)',
+        type: 'interview',
+        hasInterview: true,
+        description: 'Live problem solving, complexity analysis and thinking aloud.',
+      },
+      {
+        name: 'Technical Round 2 (Systems/Projects)',
+        type: 'interview',
+        hasInterview: true,
+        description: 'Deep dive into architecture, DB schema and personal contributions.',
+      },
+      {
+        name: 'Bar Raiser / Engineering Manager',
+        type: 'interview',
+        hasInterview: true,
+        description: 'Behavioural, collaboration, trade-offs and team alignment.',
+      },
     ],
-    recommendedLessons: ['Explain your project with clarity', 'Think aloud in technical interviews'],
+    recommendedLessons: [
+      'Explain your project with clarity',
+      'Think aloud in technical interviews',
+    ],
     availableMentorsCount: 24,
   },
   {
@@ -271,18 +352,38 @@ export const initialTracks: InterviewTrack[] = [
     title: 'Campus Placements & College Recruitment',
     category: 'College',
     copy: 'Build confidence across self-introductions, technical basics, project explanations and HR interviews.',
-    description: 'Structured for final-year engineering, commerce, sciences and management undergraduates preparing for on-campus and off-campus drives.',
+    description:
+      'Structured for final-year engineering, commerce, sciences and management undergraduates preparing for on-campus and off-campus drives.',
     skills: ['Self-Introduction', 'Project Explanation', 'STAR Behavioural', 'Resume Defense'],
     icon: '⌁',
     interviewApplicable: true,
-    applicabilityNote: 'Standard hiring funnel across mass recruiters, product firms, IT consulting and financial firms.',
+    applicabilityNote:
+      'Standard hiring funnel across mass recruiters, product firms, IT consulting and financial firms.',
     lastReviewed: '2026-06-10',
     selectionStages: [
-      { name: 'Aptitude & Coding Test', type: 'written', hasInterview: false, description: 'Quantitative, logical reasoning and basic programming.' },
-      { name: 'Technical Interview', type: 'interview', hasInterview: true, description: 'Assessment of coursework, academic projects and fundamentals.' },
-      { name: 'HR / Placement Interview', type: 'interview', hasInterview: true, description: 'Cultural fit, willingness to relocate and communication skills.' },
+      {
+        name: 'Aptitude & Coding Test',
+        type: 'written',
+        hasInterview: false,
+        description: 'Quantitative, logical reasoning and basic programming.',
+      },
+      {
+        name: 'Technical Interview',
+        type: 'interview',
+        hasInterview: true,
+        description: 'Assessment of coursework, academic projects and fundamentals.',
+      },
+      {
+        name: 'HR / Placement Interview',
+        type: 'interview',
+        hasInterview: true,
+        description: 'Cultural fit, willingness to relocate and communication skills.',
+      },
     ],
-    recommendedLessons: ['Build a confident self-introduction', 'Use STAR without sounding scripted'],
+    recommendedLessons: [
+      'Build a confident self-introduction',
+      'Use STAR without sounding scripted',
+    ],
     availableMentorsCount: 16,
   },
   {
@@ -291,17 +392,34 @@ export const initialTracks: InterviewTrack[] = [
     title: 'Banking Officer Interviews (IBPS / SBI PO)',
     category: 'Government',
     copy: 'Banking fundamentals, economic policy, situational banking scenarios and personal interview practice.',
-    description: 'Preparation for State Bank of India Probationary Officer (SBI PO) and IBPS PO candidate selection interview rounds.',
+    description:
+      'Preparation for State Bank of India Probationary Officer (SBI PO) and IBPS PO candidate selection interview rounds.',
     skills: ['Banking Awareness', 'Customer Situations', 'Monetary Policy', 'Personal Motivation'],
     icon: '◇',
     interviewApplicable: true,
-    applicabilityNote: 'Applicable for Scale-I Officer recruitment (Phase 3). Not applicable for clerical cadres where interviews are discontinued.',
+    applicabilityNote:
+      'Applicable for Scale-I Officer recruitment (Phase 3). Not applicable for clerical cadres where interviews are discontinued.',
     lastReviewed: '2026-06-08',
     officialAuthority: 'IBPS & State Bank of India',
     selectionStages: [
-      { name: 'Prelims Examination', type: 'written', hasInterview: false, description: 'English, Quantitative Aptitude & Reasoning.' },
-      { name: 'Mains Examination & Descriptive Test', type: 'written', hasInterview: false, description: 'Objective sections + Essay/Letter writing.' },
-      { name: 'Group Discussion & Interview', type: 'interview', hasInterview: true, description: 'GD (20 marks) and Personal Interview (30 marks) totaling 50 marks.' },
+      {
+        name: 'Prelims Examination',
+        type: 'written',
+        hasInterview: false,
+        description: 'English, Quantitative Aptitude & Reasoning.',
+      },
+      {
+        name: 'Mains Examination & Descriptive Test',
+        type: 'written',
+        hasInterview: false,
+        description: 'Objective sections + Essay/Letter writing.',
+      },
+      {
+        name: 'Group Discussion & Interview',
+        type: 'interview',
+        hasInterview: true,
+        description: 'GD (20 marks) and Personal Interview (30 marks) totaling 50 marks.',
+      },
     ],
     recommendedLessons: ['Structure balanced opinions', 'Build a confident self-introduction'],
     availableMentorsCount: 12,
@@ -313,14 +431,30 @@ export const initialTracks: InterviewTrack[] = [
     category: 'Academic',
     copy: 'Connect your academic records, work experience and career goals into a cohesive leadership narrative.',
     description: 'For IIM WAT/PI, XLRI, ISB and premier Indian business school admissions.',
-    skills: ['Career Goals Narrative', 'Undergrad Reflection', 'Current Economy', 'Case Problem Solving'],
+    skills: [
+      'Career Goals Narrative',
+      'Undergrad Reflection',
+      'Current Economy',
+      'Case Problem Solving',
+    ],
     icon: '△',
     interviewApplicable: true,
-    applicabilityNote: 'Second stage of MBA admissions following CAT / GMAT / XAT score qualification.',
+    applicabilityNote:
+      'Second stage of MBA admissions following CAT / GMAT / XAT score qualification.',
     lastReviewed: '2026-06-05',
     selectionStages: [
-      { name: 'Written Ability Test (WAT)', type: 'written', hasInterview: false, description: 'Essay writing on current economic, social or business topics.' },
-      { name: 'Personal Interview (PI)', type: 'interview', hasInterview: true, description: 'Panel interview testing clarity of thought, business awareness and maturity.' },
+      {
+        name: 'Written Ability Test (WAT)',
+        type: 'written',
+        hasInterview: false,
+        description: 'Essay writing on current economic, social or business topics.',
+      },
+      {
+        name: 'Personal Interview (PI)',
+        type: 'interview',
+        hasInterview: true,
+        description: 'Panel interview testing clarity of thought, business awareness and maturity.',
+      },
     ],
     recommendedLessons: ['Build a confident self-introduction', 'Handle follow-up questions'],
     availableMentorsCount: 14,
@@ -331,17 +465,32 @@ export const initialTracks: InterviewTrack[] = [
     title: 'Communication, Delivery & Answer Structure',
     category: 'Skills',
     copy: 'Turn scattered thoughts into concise, structured and memorable spoken answers.',
-    description: 'Cross-functional track for anyone who feels their answers are unstructured, rambling, or lacking punch in high-stakes conversations.',
+    description:
+      'Cross-functional track for anyone who feels their answers are unstructured, rambling, or lacking punch in high-stakes conversations.',
     skills: ['STAR Framework', 'PREP Framework', 'Pacing & Tone', 'Handling Curveballs'],
     icon: '〽',
     interviewApplicable: true,
-    applicabilityNote: 'Universal communication foundations applicable to all viva, recruitment and panel formats.',
+    applicabilityNote:
+      'Universal communication foundations applicable to all viva, recruitment and panel formats.',
     lastReviewed: '2026-06-15',
     selectionStages: [
-      { name: 'Self-Assessment', type: 'skill_test', hasInterview: false, description: 'Baseline evaluation of audio recording.' },
-      { name: 'Interactive Practice', type: 'interview', hasInterview: true, description: 'Adaptive practice with AI evaluating conciseness and pace.' },
+      {
+        name: 'Self-Assessment',
+        type: 'skill_test',
+        hasInterview: false,
+        description: 'Baseline evaluation of audio recording.',
+      },
+      {
+        name: 'Interactive Practice',
+        type: 'interview',
+        hasInterview: true,
+        description: 'Adaptive practice with AI evaluating conciseness and pace.',
+      },
     ],
-    recommendedLessons: ['Use STAR without sounding scripted', 'Build a confident self-introduction'],
+    recommendedLessons: [
+      'Use STAR without sounding scripted',
+      'Build a confident self-introduction',
+    ],
     availableMentorsCount: 20,
   },
 ]
@@ -352,44 +501,65 @@ export const initialQuestions: QuestionItem[] = [
     trackSlug: 'software-engineering',
     category: 'Technical',
     title: 'Explain a difficult technical decision you made and the trade-offs involved.',
-    intent: 'Tests technical judgement, ownership, consideration of realistic alternatives and ability to evaluate trade-offs under constraints.',
+    intent:
+      'Tests technical judgement, ownership, consideration of realistic alternatives and ability to evaluate trade-offs under constraints.',
     difficulty: 'Intermediate',
     framework: 'Context → Alternatives → Decision & Reasoning → Outcome & Reflection',
     skillsTested: ['Technical judgement', 'Trade-off reasoning', 'Clarity of ownership'],
-    expectedComponents: ['Why the decision mattered', 'At least two feasible alternatives', 'Constraints that guided selection', 'Measurable result'],
-    sampleAnswerSummary: 'While designing an order sync microservice, chose PostgreSQL with transactional outbox over direct Kafka publish to eliminate duplicate events during transient network drops.',
-    commonPitfalls: 'Saying "we just followed standard practice" or describing only the success without acknowledging drawbacks.',
+    expectedComponents: [
+      'Why the decision mattered',
+      'At least two feasible alternatives',
+      'Constraints that guided selection',
+      'Measurable result',
+    ],
+    sampleAnswerSummary:
+      'While designing an order sync microservice, chose PostgreSQL with transactional outbox over direct Kafka publish to eliminate duplicate events during transient network drops.',
+    commonPitfalls:
+      'Saying "we just followed standard practice" or describing only the success without acknowledging drawbacks.',
     sourceType: 'expert_authored',
     timesPractised: 1420,
-    isSaved: true,
   },
   {
     id: 'q-102',
     trackSlug: 'campus-placements',
     category: 'Communication',
     title: 'Tell me about yourself and why you are interested in this role.',
-    intent: 'Evaluates your communication conciseness, relevance to the job opening, logical flow, and professional direction.',
+    intent:
+      'Evaluates your communication conciseness, relevance to the job opening, logical flow, and professional direction.',
     difficulty: 'Beginner',
-    framework: 'Present (Current status) → Proof (1-2 key achievements) → Direction (Why this specific company & role)',
+    framework:
+      'Present (Current status) → Proof (1-2 key achievements) → Direction (Why this specific company & role)',
     skillsTested: ['Pacing', 'Relevance', 'Conciseness', 'Alignment'],
-    expectedComponents: ['Under 90 seconds delivery', 'Relevant technical skills', 'Connection to job responsibilities'],
-    sampleAnswerSummary: 'Final-year computer science student with a focus on web APIs, demonstrated via a real-time collaborative tool, excited about backend reliability at this team.',
+    expectedComponents: [
+      'Under 90 seconds delivery',
+      'Relevant technical skills',
+      'Connection to job responsibilities',
+    ],
+    sampleAnswerSummary:
+      'Final-year computer science student with a focus on web APIs, demonstrated via a real-time collaborative tool, excited about backend reliability at this team.',
     commonPitfalls: 'Reciting high school marks or chronological resume line by line.',
     sourceType: 'expert_authored',
     timesPractised: 3840,
-    isSaved: true,
   },
   {
     id: 'q-103',
     trackSlug: 'campus-placements',
     category: 'Behavioural',
-    title: 'Describe a situation where you had a disagreement with a team member. How did you resolve it?',
-    intent: 'Assesses interpersonal maturity, psychological safety, empathy and collaborative conflict resolution.',
+    title:
+      'Describe a situation where you had a disagreement with a team member. How did you resolve it?',
+    intent:
+      'Assesses interpersonal maturity, psychological safety, empathy and collaborative conflict resolution.',
     difficulty: 'Intermediate',
     framework: 'STAR (Situation → Task → Action → Result)',
     skillsTested: ['Conflict resolution', 'Active listening', 'Emotional maturity'],
-    expectedComponents: ['Specific situation', 'Focus on shared project goal', 'Constructive compromise', 'Positive relationship maintained'],
-    sampleAnswerSummary: 'During a hackathon, disagreed with teammate on database schema; benchmarked query patterns together and agreed on a hybrid document structure that met deadline.',
+    expectedComponents: [
+      'Specific situation',
+      'Focus on shared project goal',
+      'Constructive compromise',
+      'Positive relationship maintained',
+    ],
+    sampleAnswerSummary:
+      'During a hackathon, disagreed with teammate on database schema; benchmarked query patterns together and agreed on a hybrid document structure that met deadline.',
     commonPitfalls: 'Blaming the teammate or claiming conflicts never happen.',
     sourceType: 'expert_authored',
     timesPractised: 2150,
@@ -398,14 +568,24 @@ export const initialQuestions: QuestionItem[] = [
     id: 'q-104',
     trackSlug: 'upsc-personality-test',
     category: 'Government',
-    title: 'How would you balance economic growth with environmental conservation in a resource-rich district?',
-    intent: 'Evaluates administrative empathy, constitutional values, balanced reasoning, and long-term policy trade-offs without extreme biases.',
+    title:
+      'How would you balance economic growth with environmental conservation in a resource-rich district?',
+    intent:
+      'Evaluates administrative empathy, constitutional values, balanced reasoning, and long-term policy trade-offs without extreme biases.',
     difficulty: 'Advanced',
-    framework: 'Constitutional balance → Stakeholder empathy → Regulatory enforcement → Sustainable livelihoods',
+    framework:
+      'Constitutional balance → Stakeholder empathy → Regulatory enforcement → Sustainable livelihoods',
     skillsTested: ['Balanced reasoning', 'Administrative judgement', 'Policy nuance'],
-    expectedComponents: ['Acknowledge local tribal/community rights', 'Environmental impact assessment compliance', 'Technological mitigation', 'Accountability'],
-    sampleAnswerSummary: 'A district magistrate must uphold Article 48A and 21, ensuring industrial development adheres strictly to EIA and CSR while protecting local forest rights and generating green jobs.',
-    commonPitfalls: 'Taking an ideological all-or-nothing stance or ignoring statutory legal procedures.',
+    expectedComponents: [
+      'Acknowledge local tribal/community rights',
+      'Environmental impact assessment compliance',
+      'Technological mitigation',
+      'Accountability',
+    ],
+    sampleAnswerSummary:
+      'A district magistrate must uphold Article 48A and 21, ensuring industrial development adheres strictly to EIA and CSR while protecting local forest rights and generating green jobs.',
+    commonPitfalls:
+      'Taking an ideological all-or-nothing stance or ignoring statutory legal procedures.',
     sourceType: 'public_historical',
     sourceCitation: 'UPSC CSE Personality Test Mock Series & Board Historical Patterns',
     timesPractised: 980,
@@ -414,14 +594,22 @@ export const initialQuestions: QuestionItem[] = [
     id: 'q-105',
     trackSlug: 'software-engineering',
     category: 'Technical',
-    title: 'Explain your final-year project: what problem did it solve, and what was your personal contribution?',
-    intent: 'Checks depth of understanding, individual contribution vs group credit, architectural mastery, and handling of technical challenges.',
+    title:
+      'Explain your final-year project: what problem did it solve, and what was your personal contribution?',
+    intent:
+      'Checks depth of understanding, individual contribution vs group credit, architectural mastery, and handling of technical challenges.',
     difficulty: 'Intermediate',
     framework: 'Problem → System Overview → Personal Component → Difficult Bug Solved → Impact',
     skillsTested: ['Individual accountability', 'Architectural clarity', 'Debugging'],
-    expectedComponents: ['Specific modules owned by candidate', 'API design or data pipeline details', 'Concrete metrics'],
-    sampleAnswerSummary: 'Built an automated lecture summary tool for campus students; personally implemented the audio chunking pipeline and caching layer reducing transcription latency by 45%.',
-    commonPitfalls: 'Using "we did everything" without specifying what code the candidate actually wrote.',
+    expectedComponents: [
+      'Specific modules owned by candidate',
+      'API design or data pipeline details',
+      'Concrete metrics',
+    ],
+    sampleAnswerSummary:
+      'Built an automated lecture summary tool for campus students; personally implemented the audio chunking pipeline and caching layer reducing transcription latency by 45%.',
+    commonPitfalls:
+      'Using "we did everything" without specifying what code the candidate actually wrote.',
     sourceType: 'expert_authored',
     timesPractised: 2900,
   },
@@ -437,7 +625,8 @@ export const initialLessons: LearningLesson[] = [
     duration: '12 min',
     level: 'Beginner',
     progressPercent: 72,
-    summary: 'Master the 60-90 second introduction that connects who you are, your strongest proof, and why this role is your logical next step.',
+    summary:
+      'Master the 60-90 second introduction that connects who you are, your strongest proof, and why this role is your logical next step.',
     objectives: [
       'Choose details that directly support your target role',
       'Connect past projects with future enthusiasm without sounding scripted',
@@ -446,16 +635,20 @@ export const initialLessons: LearningLesson[] = [
     sections: [
       {
         title: 'Why Introductions Matter',
-        content: 'The "Tell me about yourself" question is rarely about learning your biography—it is a calibrated opening to see if you can organize your thoughts and set a productive agenda for the interview.',
+        content:
+          'The "Tell me about yourself" question is rarely about learning your biography—it is a calibrated opening to see if you can organize your thoughts and set a productive agenda for the interview.',
       },
       {
         title: 'The 3-Part Framework: Present, Proof, Direction',
-        content: '1. Present: Who you are right now and your current focus.\n2. Proof: One or two concrete experiences demonstrating competency.\n3. Direction: Why this specific opportunity is the natural evolution of your journey.',
-        example: '“I am a final-year CS student with a strong focus on high-throughput backend services. During my capstone, I led the caching architecture that handled over 50,000 synthetic requests. I am eager to join your platform team to contribute to scalable cloud infrastructure.”',
+        content:
+          '1. Present: Who you are right now and your current focus.\n2. Proof: One or two concrete experiences demonstrating competency.\n3. Direction: Why this specific opportunity is the natural evolution of your journey.',
+        example:
+          '“I am a final-year CS student with a strong focus on high-throughput backend services. During my capstone, I led the caching architecture that handled over 50,000 synthetic requests. I am eager to join your platform team to contribute to scalable cloud infrastructure.”',
       },
       {
         title: 'Common Traps to Avoid',
-        content: 'Avoid starting from birth or school graduation. Avoid reciting every bullet on your resume. Never end with "and yeah, that is pretty much it"—conclude decisively on your interest in the position.',
+        content:
+          'Avoid starting from birth or school graduation. Avoid reciting every bullet on your resume. Never end with "and yeah, that is pretty much it"—conclude decisively on your interest in the position.',
       },
     ],
     quiz: {
@@ -466,7 +659,8 @@ export const initialLessons: LearningLesson[] = [
         'As you can already see from my resume, I have worked on several diverse projects…',
       ],
       correctIndex: 1,
-      explanation: 'A present-day focus statement immediately grounds the discussion in relevant skills and professional identity.',
+      explanation:
+        'A present-day focus statement immediately grounds the discussion in relevant skills and professional identity.',
     },
   },
   {
@@ -478,7 +672,8 @@ export const initialLessons: LearningLesson[] = [
     duration: '15 min',
     level: 'Intermediate',
     progressPercent: 35,
-    summary: 'Turn complex engineering, academic, or professional projects into compelling structured explanations with clear ownership.',
+    summary:
+      'Turn complex engineering, academic, or professional projects into compelling structured explanations with clear ownership.',
     objectives: [
       'Separate high-level architecture from low-level implementation details',
       'Articulate technical trade-offs and alternative solutions considered',
@@ -487,22 +682,26 @@ export const initialLessons: LearningLesson[] = [
     sections: [
       {
         title: 'The Problem-Approach-Tradeoff-Outcome Blueprint',
-        content: 'Structure every project explanation in four tiers: 1) What real-world friction existed? 2) How did your architecture address it? 3) What difficult trade-offs did you balance? 4) What was the measured outcome?',
+        content:
+          'Structure every project explanation in four tiers: 1) What real-world friction existed? 2) How did your architecture address it? 3) What difficult trade-offs did you balance? 4) What was the measured outcome?',
       },
       {
         title: 'Defining Personal Ownership',
-        content: 'Interviewers look for distinct ownership. Use "I architected the database schema" or "I resolved a concurrency bottleneck" rather than vague collective verbs like "we did".',
+        content:
+          'Interviewers look for distinct ownership. Use "I architected the database schema" or "I resolved a concurrency bottleneck" rather than vague collective verbs like "we did".',
       },
     ],
     quiz: {
-      question: 'When asked why you selected PostgreSQL over MongoDB for a project, what should you emphasize?',
+      question:
+        'When asked why you selected PostgreSQL over MongoDB for a project, what should you emphasize?',
       options: [
         'It was simply the technology our professor told us to use.',
         'PostgreSQL is always faster and newer than NoSQL databases.',
         'Our domain required strict ACID transactions and relational referential integrity across ledger accounts.',
       ],
       correctIndex: 2,
-      explanation: 'Highlighting architectural constraints and business requirements shows genuine technical judgement.',
+      explanation:
+        'Highlighting architectural constraints and business requirements shows genuine technical judgement.',
     },
   },
   {
@@ -514,7 +713,8 @@ export const initialLessons: LearningLesson[] = [
     duration: '10 min',
     level: 'Beginner',
     progressPercent: 100,
-    summary: 'Use Situation, Task, Action, Result to narrate challenges, leadership moments, and mistakes conversationally.',
+    summary:
+      'Use Situation, Task, Action, Result to narrate challenges, leadership moments, and mistakes conversationally.',
     objectives: [
       'Allocate 70% of response time to Action and Result',
       'Include quantitative impact and retrospective reflection',
@@ -523,7 +723,8 @@ export const initialLessons: LearningLesson[] = [
     sections: [
       {
         title: 'Weighting the STAR Components',
-        content: 'The most frequent mistake is spending 2 minutes describing the Situation and only 20 seconds on Action. Keep Situation and Task under 30 seconds combined. Dive deep into your specific actions.',
+        content:
+          'The most frequent mistake is spending 2 minutes describing the Situation and only 20 seconds on Action. Keep Situation and Task under 30 seconds combined. Dive deep into your specific actions.',
       },
     ],
     quiz: {
@@ -534,7 +735,8 @@ export const initialLessons: LearningLesson[] = [
         'How many people were on your team',
       ],
       correctIndex: 1,
-      explanation: 'Your personal actions and results reveal your problem-solving style and accountability.',
+      explanation:
+        'Your personal actions and results reveal your problem-solving style and accountability.',
     },
   },
 ]
@@ -673,10 +875,12 @@ export const initialBookings: BookingRecord[] = [
     briefShared: {
       targetRole: 'Software Engineer',
       focusArea: 'Project Defence & Architecture Trade-offs',
-      notes: 'Final-year capstone project: want to practice explaining our distributed caching layer and DB schema choices.',
+      notes:
+        'Final-year capstone project: want to practice explaining our distributed caching layer and DB schema choices.',
       consentToShare: true,
     },
-    privateMentorNotes: 'Check understanding of caching invalidation strategies and single-point-of-failure concerns.',
+    privateMentorNotes:
+      'Check understanding of caching invalidation strategies and single-point-of-failure concerns.',
   },
   {
     id: 'bk-2051',

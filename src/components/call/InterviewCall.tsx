@@ -2,7 +2,7 @@
 
 import { Mic, MicOff, Monitor, PhoneOff, Video, VideoOff } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { signalUrl } from '@/lib/api'
+import { shouldUseLocalDemoSignaling, signalUrl } from '@/lib/api'
 
 type Role = 'candidate' | 'interviewer'
 
@@ -13,6 +13,10 @@ type SignalMessage = {
   youAreOfferer?: boolean
   error?: string
   peers?: number
+  from?: string
+  to?: string
+  role?: Role
+  roomId?: string
 }
 
 export function InterviewCall({
@@ -41,15 +45,22 @@ export function InterviewCall({
   const cameraTrack = useRef<MediaStreamTrack | null>(null)
   const peer = useRef<RTCPeerConnection | null>(null)
   const socket = useRef<WebSocket | null>(null)
+  const localChannel = useRef<BroadcastChannel | null>(null)
+  const localPeerId = useRef('')
+  const remotePeerId = useRef('')
+  const localJoinTimer = useRef<ReturnType<typeof setInterval> | null>(null)
   const recorder = useRef<MediaRecorder | null>(null)
   const chunks = useRef<Blob[]>([])
   const pendingIce = useRef<RTCIceCandidateInit[]>([])
   const remoteReady = useRef(false)
+  const offerStarted = useRef(false)
   const cleanup = useRef<() => void>(() => {})
+  const localDemoSignaling = shouldUseLocalDemoSignaling()
 
   const [joined, setJoined] = useState(false)
   const [status, setStatus] = useState('Ready to join')
   const [error, setError] = useState('')
+  const [usingLocalDemo, setUsingLocalDemo] = useState(false)
   const [micOn, setMicOn] = useState(true)
   const [cameraOn, setCameraOn] = useState(true)
   const [sharing, setSharing] = useState(false)
@@ -62,18 +73,47 @@ export function InterviewCall({
 
   function hangUp() {
     if (recorder.current?.state === 'recording') recorder.current.stop()
+    if (localJoinTimer.current) clearInterval(localJoinTimer.current)
+    if (localChannel.current && localPeerId.current) {
+      localChannel.current.postMessage({
+        type: 'peer-left',
+        roomId,
+        from: localPeerId.current,
+        to: remotePeerId.current || undefined,
+      })
+    }
     socket.current?.close()
+    localChannel.current?.close()
     peer.current?.close()
     const tracks = localStream.current?.getTracks() ?? []
     for (const track of tracks) track.stop()
     socket.current = null
+    localChannel.current = null
     peer.current = null
     localStream.current = null
+    remotePeerId.current = ''
+    offerStarted.current = false
   }
   cleanup.current = hangUp
 
   function attachRemote(stream: MediaStream) {
     if (remoteVideo.current) remoteVideo.current.srcObject = stream
+  }
+
+  function sendSignal(message: SignalMessage) {
+    if (socket.current?.readyState === WebSocket.OPEN) {
+      socket.current.send(JSON.stringify(message))
+      return
+    }
+
+    if (localChannel.current) {
+      localChannel.current.postMessage({
+        ...message,
+        from: localPeerId.current,
+        to: remotePeerId.current || undefined,
+        roomId,
+      })
+    }
   }
 
   async function flushIce(connection: RTCPeerConnection) {
@@ -103,18 +143,20 @@ export function InterviewCall({
       if (connection.connectionState === 'disconnected') setStatus('Reconnecting')
     }
     connection.onicecandidate = (event) => {
-      if (!event.candidate || socket.current?.readyState !== WebSocket.OPEN) return
-      socket.current.send(JSON.stringify({ type: 'ice', candidate: event.candidate.toJSON() }))
+      if (!event.candidate) return
+      sendSignal({ type: 'ice', candidate: event.candidate.toJSON() })
     }
     return connection
   }
 
   async function handleSignal(message: SignalMessage, connection: RTCPeerConnection) {
     if (message.type === 'peer-joined' && message.youAreOfferer) {
+      if (offerStarted.current) return
+      offerStarted.current = true
       setStatus('Calling')
       const offer = await connection.createOffer()
       await connection.setLocalDescription(offer)
-      socket.current?.send(JSON.stringify({ type: 'offer', sdp: offer.sdp }))
+      sendSignal({ type: 'offer', sdp: offer.sdp })
       return
     }
     if (message.type === 'offer' && message.sdp) {
@@ -123,7 +165,7 @@ export function InterviewCall({
       await flushIce(connection)
       const answer = await connection.createAnswer()
       await connection.setLocalDescription(answer)
-      socket.current?.send(JSON.stringify({ type: 'answer', sdp: answer.sdp }))
+      sendSignal({ type: 'answer', sdp: answer.sdp })
       return
     }
     if (message.type === 'answer' && message.sdp) {
@@ -143,20 +185,102 @@ export function InterviewCall({
       setStatus('The other person left. Waiting for them to rejoin.')
       if (remoteVideo.current) remoteVideo.current.srcObject = null
       connection.close()
+      offerStarted.current = false
+      remotePeerId.current = ''
       const stream = localStream.current
       if (stream) openPeer(stream)
+      if (localChannel.current && localDemoSignaling) {
+        localJoinTimer.current = setInterval(() => {
+          localChannel.current?.postMessage({
+            type: 'join',
+            roomId,
+            from: localPeerId.current,
+            role,
+          })
+        }, 1200)
+      }
     }
+  }
+
+  function joinLocalDemoRoom(connection: RTCPeerConnection) {
+    if (typeof BroadcastChannel === 'undefined') {
+      throw new Error('This browser does not support local interview rooms.')
+    }
+
+    localPeerId.current = globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`
+    const channel = new BroadcastChannel(`interviewsetu:${roomId}`)
+    localChannel.current = channel
+    setUsingLocalDemo(true)
+    setJoined(true)
+    setStatus('Waiting for the other local participant')
+
+    channel.onmessage = (event: MessageEvent<SignalMessage>) => {
+      const message = event.data
+      if (
+        !message ||
+        message.roomId !== roomId ||
+        message.from === localPeerId.current ||
+        (message.to && message.to !== localPeerId.current)
+      ) {
+        return
+      }
+
+      if (message.type === 'join') {
+        if (!message.from || remotePeerId.current) return
+        remotePeerId.current = message.from
+        if (localJoinTimer.current) clearInterval(localJoinTimer.current)
+        channel.postMessage({
+          type: 'peer-joined',
+          from: localPeerId.current,
+          to: message.from,
+          youAreOfferer: message.from.localeCompare(localPeerId.current) < 0,
+          roomId,
+        })
+        setStatus('Connecting to the other local participant')
+        return
+      }
+
+      if (message.from) remotePeerId.current = message.from
+      if (message.type === 'peer-joined' && localJoinTimer.current) {
+        clearInterval(localJoinTimer.current)
+      }
+      const activeConnection = peer.current ?? connection
+      handleSignal(message, activeConnection).catch((signalError) => {
+        console.error('Local interview signaling failed.', signalError)
+        setError('Could not establish the local video connection.')
+      })
+    }
+
+    const announce = () =>
+      channel.postMessage({
+        type: 'join',
+        roomId,
+        from: localPeerId.current,
+        role,
+      })
+    announce()
+    localJoinTimer.current = setInterval(announce, 1200)
   }
 
   async function join() {
     setError('')
     setDownloadUrl('')
+    offerStarted.current = false
     try {
+      if (!navigator.mediaDevices?.getUserMedia) {
+        throw new Error('Camera and microphone access requires HTTPS or localhost.')
+      }
+
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: true })
       localStream.current = stream
       cameraTrack.current = stream.getVideoTracks()[0] ?? null
       if (localVideo.current) localVideo.current.srcObject = stream
       const connection = openPeer(stream)
+      if (localDemoSignaling) {
+        joinLocalDemoRoom(connection)
+        return
+      }
+
       const ws = new WebSocket(signalUrl())
       socket.current = ws
       ws.onopen = () => {
@@ -174,9 +298,18 @@ export function InterviewCall({
         )
       }
       ws.onmessage = (event) => {
-        const message = JSON.parse(String(event.data)) as SignalMessage
+        let message: SignalMessage
+        try {
+          message = JSON.parse(String(event.data)) as SignalMessage
+        } catch {
+          setError('The interview signaling service returned an invalid message.')
+          return
+        }
         if (message.type === 'error') {
           setError(message.error || 'Could not join this room')
+          setStatus('Unable to join room')
+          hangUp()
+          setJoined(false)
           return
         }
         if (message.type === 'joined' && message.peers === 2) {
@@ -185,11 +318,28 @@ export function InterviewCall({
         const active = peer.current ?? connection
         handleSignal(message, active).catch(() => setStatus('Call setup failed'))
       }
-      ws.onclose = () => {
-        if (joined) setStatus('Disconnected from the interview server')
+      ws.onerror = () => {
+        setError('Could not connect to the interview signaling service.')
+        setStatus('Signaling service unavailable')
+        setJoined(false)
+        hangUp()
       }
-    } catch {
-      setError('Allow the camera and microphone in the browser, then try again.')
+      ws.onclose = () => {
+        if (localStream.current) {
+          setStatus('Disconnected from the interview signaling service')
+          setError('The signaling service disconnected. Check its URL and try again.')
+          setJoined(false)
+          hangUp()
+        }
+      }
+    } catch (joinError) {
+      hangUp()
+      setJoined(false)
+      setError(
+        joinError instanceof Error
+          ? joinError.message
+          : 'Allow the camera and microphone in the browser, then try again.',
+      )
     }
   }
 
@@ -292,6 +442,12 @@ export function InterviewCall({
               You and the other person open this same room. Video and voice go directly between your
               browsers. This site only introduces the call.
             </p>
+            {localDemoSignaling && (
+              <p className="max-w-md rounded-xl border border-warning-border bg-warning-soft/50 px-3 py-2 text-xs font-semibold text-warning">
+                Local demo mode connects tabs in this browser only. It is not available across
+                devices.
+              </p>
+            )}
             {joinAllowed ? (
               <button
                 type="button"
@@ -320,6 +476,12 @@ export function InterviewCall({
         </p>
       </div>
       {error && <p className="text-xs font-semibold text-danger">{error}</p>}
+      {usingLocalDemo && (
+        <p className="text-xs text-muted">
+          Local demo signaling is active. Open the same room in another tab to test a second
+          participant.
+        </p>
+      )}
       <p className="text-xs text-muted">
         Share this room:{' '}
         <a className="font-semibold text-brand-strong" href={shareLink}>

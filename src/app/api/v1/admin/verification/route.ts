@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { InterviewSetuService } from '@/lib/services/interviewsetu-service'
+import { requireRole } from '@/lib/supabase/authorization'
 
 export async function GET() {
+  const auth = await requireRole(['admin'])
+  if (!auth.ok) return auth.response
   const applications = InterviewSetuService.getAdminApplications()
   return NextResponse.json({
     success: true,
@@ -12,11 +15,13 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
+    const auth = await requireRole(['admin'])
+    if (!auth.ok) return auth.response
     const body = await req.json()
     if (!body.userId || !body.action) {
       return NextResponse.json(
         { success: false, error: 'Missing userId or action (approve | reject | needs_info)' },
-        { status: 400 }
+        { status: 400 },
       )
     }
 
@@ -24,7 +29,7 @@ export async function POST(req: NextRequest) {
       body.userId,
       body.action,
       body.reason || 'Admin review completed.',
-      body.reviewer || 'Super Admin'
+      auth.actor.name,
     )
 
     if (!updated) {

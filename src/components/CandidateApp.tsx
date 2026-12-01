@@ -3,7 +3,9 @@
 import { useEffect, useState } from 'react'
 import { api } from '@/lib/api'
 import {
+  bookingStartTimestamp,
   formatWhen,
+  isBookingUpcoming,
   loadBookings,
   loadPractice,
   type LiveBooking,
@@ -12,6 +14,7 @@ import {
 } from '@/lib/portal'
 import { createClient } from '@/lib/supabase/client'
 import { useAuth } from '@/lib/supabase/use-auth'
+import type { QuestionItem } from '@/lib/data/mock-db'
 import { Phase3Page } from './CandidatePhase3'
 import { usePrototypeState } from './PrototypeState'
 import { NotificationBell } from './ui/NotificationBell'
@@ -201,9 +204,11 @@ function AppButton({
 function Onboarding({
   done,
   exit,
+  error,
 }: {
-  done: (answers: string[]) => void
+  done: (answers: string[]) => void | Promise<void>
   exit: () => void
+  error?: string | null
 }) {
   const [step, setStep] = useState(1)
   const [choice, setChoice] = useState('')
@@ -311,6 +316,14 @@ function Onboarding({
         </div>
         <h1>{content.title}</h1>
         <p>{content.sub}</p>
+        {error && (
+          <p
+            role="alert"
+            className="mt-4 rounded-xl border border-danger-border bg-danger-soft p-3 text-sm text-danger"
+          >
+            {error}
+          </p>
+        )}
         {step === 2 && (
           <div className="onboard-search">
             <CIcon name="search" />
@@ -422,6 +435,18 @@ function Shell({
               {key === 'setup' && <i>AI</i>}
             </button>
           ))}
+          <button
+            type="button"
+            aria-label="Find Interviews"
+            title="Find Interviews"
+            onClick={() => window.location.assign('/mentors')}
+          >
+            <CIcon name="users" />
+            <span className="nav-label">Find Interviews</span>
+            <span className="nav-short" aria-hidden="true">
+              Find
+            </span>
+          </button>
         </nav>
         <div className="sidebar-bottom">
           <button type="button" onClick={() => setPage('profile')}>
@@ -464,7 +489,16 @@ function Shell({
               cursor: 'pointer',
             }}
           >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
               <circle cx="12" cy="12" r="10" />
               <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
               <line x1="12" y1="17" x2="12.01" y2="17" />
@@ -511,10 +545,22 @@ function Dashboard({ go }: { go: (p: Page) => void }) {
 
   const firstName = (profile?.name || user?.user_metadata?.name || 'Aarav').split(' ')[0]
   const trackName = profile?.candidate_profile?.targetTrack || 'Software Engineering'
-  const today = new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })
-  const upcoming = bookings.filter((booking) => booking.status === 'confirmed')
+  const today = new Date().toLocaleDateString('en-IN', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+  })
+  const upcoming = bookings
+    .filter((booking) => booking.status === 'confirmed' && isBookingUpcoming(booking))
+    .sort(
+      (a, b) =>
+        (bookingStartTimestamp(a) ?? Number.MAX_SAFE_INTEGER) -
+        (bookingStartTimestamp(b) ?? Number.MAX_SAFE_INTEGER),
+    )
   const nextBooking = upcoming[0]
-  const completedPractice = sessions.filter((session) => session.status === 'completed' || session.scoreOverall)
+  const completedPractice = sessions.filter(
+    (session) => session.status === 'completed' || session.scoreOverall,
+  )
   const minutes = sessions.reduce((sum, session) => sum + (session.durationMinutes || 0), 0)
 
   return (
@@ -530,6 +576,9 @@ function Dashboard({ go }: { go: (p: Page) => void }) {
           </span>
         </div>
         <div>
+          <AppButton quiet onClick={() => window.location.assign('/mentors')}>
+            Find an interviewer
+          </AppButton>
           <AppButton quiet onClick={() => go('preparation')}>
             View preparation plan
           </AppButton>
@@ -546,9 +595,17 @@ function Dashboard({ go }: { go: (p: Page) => void }) {
       </div>
       <div className="kpi-row">
         {[
-          [String(completedPractice.length), 'Mock interviews', `${upcoming.length} mentor sessions booked`],
+          [
+            String(completedPractice.length),
+            'Mock interviews',
+            `${upcoming.length} mentor sessions booked`,
+          ],
           [String(minutes || 0), 'Practice minutes', 'Across saved sessions'],
-          [String(profile?.candidate_profile?.skills?.length || 0), 'Skills on profile', 'View priorities'],
+          [
+            String(profile?.candidate_profile?.skills?.length || 0),
+            'Skills on profile',
+            'View priorities',
+          ],
           [`${upcoming.length}`, 'Upcoming sessions', 'Mentor bookings'],
         ].map((x, i) => (
           <button
@@ -1038,7 +1095,9 @@ function InterviewRoom({
           <b>Realistic mock · Live AI session</b>
         </div>
         <div>
-          <span>QUESTION {question} OF {questions.length}</span>
+          <span>
+            QUESTION {question} OF {questions.length}
+          </span>
           <strong>08:42</strong>
           <button type="button" onClick={() => setState(state === 'paused' ? 'ready' : 'paused')}>
             <CIcon name="pause" />
@@ -1197,10 +1256,18 @@ function Report({ go, report }: { go: (p: Page) => void; report: PracticeReport 
   const score = loaded?.scoreOverall ?? body?.rubricScores?.[0]?.score ?? 74
   const strengths = body?.strengths?.length
     ? body.strengths
-    : ['Clear project context and goal', 'Calm, concise communication', 'Relevant answer to follow-ups']
+    : [
+        'Clear project context and goal',
+        'Calm, concise communication',
+        'Relevant answer to follow-ups',
+      ]
   const opportunities = body?.improvementOpportunities?.length
     ? body.improvementOpportunities
-    : ['Name your individual decisions', 'Explain one technical trade-off', 'Use a measurable outcome']
+    : [
+        'Name your individual decisions',
+        'Explain one technical trade-off',
+        'Use a measurable outcome',
+      ]
   const rubric = body?.rubricScores?.length
     ? body.rubricScores
     : [
@@ -1251,7 +1318,10 @@ function Report({ go, report }: { go: (p: Page) => void; report: PracticeReport 
       </div>
       <section className="executive">
         <span className="label">EXECUTIVE SUMMARY</span>
-        <h2>{body?.summary || 'Your answers were clear and relevant. The biggest opportunity is making your personal contribution more specific.'}</h2>
+        <h2>
+          {body?.summary ||
+            'Your answers were clear and relevant. The biggest opportunity is making your personal contribution more specific.'}
+        </h2>
         <p>
           {body?.summary ||
             'You explained the project context and outcome well. In follow-up questions, name the decision you owned and why you chose it.'}
@@ -1301,11 +1371,12 @@ function Report({ go, report }: { go: (p: Page) => void; report: PracticeReport 
       <section className="question-review">
         <span className="label">QUESTION-BY-QUESTION</span>
         <h2>Review your answers</h2>
-        {(breakdowns ||
-          [
+        {(
+          breakdowns || [
             {
               questionNumber: 1,
-              questionText: 'Tell me about a project where you made an important technical decision.',
+              questionText:
+                'Tell me about a project where you made an important technical decision.',
               candidateAnswer:
                 'In my final-year project, I worked with the team to simplify our data model and deliver a more reliable first version.',
               score: 76,
@@ -1349,7 +1420,10 @@ function History({ go }: { go: (p: Page) => void }) {
       setRows(
         sessions.map((session) => [
           session.createdAt
-            ? new Date(session.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
+            ? new Date(session.createdAt).toLocaleDateString('en-IN', {
+                day: 'numeric',
+                month: 'short',
+              })
             : 'Recent',
           session.topic || session.trackTitle || 'Practice session',
           session.mode || 'Realistic mock',
@@ -1661,27 +1735,25 @@ function Tracks({ go }: { go: (p: Page) => void }) {
           >
             Choose goal to add:
           </span>
-          {catalog.map(
-            (g) => (
-              <button
-                type="button"
-                key={g}
-                onClick={() => addGoal(g)}
-                style={{
-                  padding: '6px 12px',
-                  borderRadius: '8px',
-                  border: '1px solid var(--brand-tint)',
-                  background: 'var(--surface-soft)',
-                  color: 'var(--brand-strong)',
-                  fontSize: 'var(--text-xs)',
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                }}
-              >
-                + {g}
-              </button>
-            ),
-          )}
+          {catalog.map((g) => (
+            <button
+              type="button"
+              key={g}
+              onClick={() => addGoal(g)}
+              style={{
+                padding: '6px 12px',
+                borderRadius: '8px',
+                border: '1px solid var(--brand-tint)',
+                background: 'var(--surface-soft)',
+                color: 'var(--brand-strong)',
+                fontSize: 'var(--text-xs)',
+                fontWeight: 600,
+                cursor: 'pointer',
+              }}
+            >
+              + {g}
+            </button>
+          ))}
         </div>
       )}
       <div className="my-tracks">
@@ -1721,11 +1793,17 @@ export default function CandidateApp({
   exit: () => void
   startFresh?: boolean
 }) {
-  const { data, update } = usePrototypeState()
-  const { user, profile, refreshProfile } = useAuth()
+  const { data, update, hydrated: prototypeHydrated } = usePrototypeState()
+  const { user, profile, refreshProfile, loading: authLoading } = useAuth()
   const candidateId = user?.id || 'usr-cand-1'
-  const [onboarded, setOnboarded] = useState(startFresh ? false : data.onboardingComplete)
+  const savedQuestionStorageKey = `interviewsetu-saved-questions:${candidateId}`
+  const [onboarded, setOnboarded] = useState(false)
   const [page, setPage] = useState<Page>('dashboard')
+  const [questionBank, setQuestionBank] = useState<QuestionItem[]>([])
+  const [savedQuestionIds, setSavedQuestionIds] = useState<string[]>([])
+  const [selectedQuestionId, setSelectedQuestionId] = useState<string | null>(null)
+  const [savingQuestionId, setSavingQuestionId] = useState<string | null>(null)
+  const [accountDataError, setAccountDataError] = useState<string | null>(null)
   const [showJdModal, setShowJdModal] = useState(false)
   const [latestReport, setLatestReport] = useState<PracticeReport | null>(null)
   const [customSessionConfig, setCustomSessionConfig] = useState<{
@@ -1733,29 +1811,156 @@ export default function CandidateApp({
     questions: string[]
   } | null>(null)
 
+  useEffect(() => {
+    if (authLoading || !prototypeHydrated) return
+    if (startFresh) {
+      setOnboarded(false)
+      return
+    }
+
+    const candidateProfile = profile?.candidate_profile
+    const accountOnboarded =
+      candidateProfile?.onboardingComplete ||
+      Boolean(candidateProfile?.targetRole && candidateProfile?.targetTrack)
+    setOnboarded(user ? accountOnboarded : data.onboardingComplete)
+  }, [
+    authLoading,
+    data.onboardingComplete,
+    profile?.candidate_profile,
+    prototypeHydrated,
+    startFresh,
+    user,
+  ])
+
+  useEffect(() => {
+    if (authLoading) return
+
+    let active = true
+    setQuestionBank([])
+    setSavedQuestionIds([])
+    setAccountDataError(null)
+    setSelectedQuestionId(null)
+    setSavingQuestionId(null)
+
+    const loadQuestions = async () => {
+      try {
+        const questions = await api<QuestionItem[]>('/questions')
+        if (active) setQuestionBank(questions)
+        let savedIds: string[]
+
+        if (user) {
+          savedIds = await api<string[]>('/questions/saved')
+        } else if (process.env.NODE_ENV === 'development') {
+          const stored = localStorage.getItem(savedQuestionStorageKey)
+          const parsed: unknown = stored ? JSON.parse(stored) : []
+          savedIds =
+            Array.isArray(parsed) && parsed.every((id) => typeof id === 'string') ? parsed : []
+        } else {
+          savedIds = []
+        }
+
+        if (active) {
+          setSavedQuestionIds(savedIds)
+        }
+      } catch (error) {
+        if (active) {
+          setAccountDataError(
+            error instanceof Error ? error.message : 'Unable to load saved questions.',
+          )
+        }
+      }
+    }
+
+    void loadQuestions()
+    return () => {
+      active = false
+    }
+  }, [authLoading, savedQuestionStorageKey, user])
+
+  const toggleSavedQuestion = async (questionId: string) => {
+    if (savingQuestionId) return
+    const nextIds = savedQuestionIds.includes(questionId)
+      ? savedQuestionIds.filter((id) => id !== questionId)
+      : [...savedQuestionIds, questionId]
+
+    setSavingQuestionId(questionId)
+    setAccountDataError(null)
+    try {
+      if (user) {
+        const savedIds = await api<string[]>('/questions/saved', {
+          method: 'PUT',
+          body: JSON.stringify({ savedQuestionIds: nextIds }),
+        })
+        setSavedQuestionIds(savedIds)
+      } else if (process.env.NODE_ENV === 'development') {
+        localStorage.setItem(savedQuestionStorageKey, JSON.stringify(nextIds))
+        setSavedQuestionIds(nextIds)
+      } else {
+        setAccountDataError('Please sign in again to save questions to your account.')
+      }
+    } catch (error) {
+      setAccountDataError(error instanceof Error ? error.message : 'Unable to save this question.')
+    } finally {
+      setSavingQuestionId(null)
+    }
+  }
+
+  const openQuestion = (question: QuestionItem) => {
+    setSelectedQuestionId(question.id)
+    setPage('question')
+  }
+  const selectedQuestion =
+    questionBank.find((question) => question.id === selectedQuestionId) ?? null
+
+  if (authLoading || !prototypeHydrated) {
+    return (
+      <div
+        role="status"
+        className="flex min-h-[50vh] items-center justify-center text-sm text-muted"
+      >
+        Loading your account…
+      </div>
+    )
+  }
+
   if (!onboarded) {
     return (
       <Onboarding
+        error={accountDataError}
         done={async (answers) => {
+          setAccountDataError(null)
+          if (user) {
+            const mode = answers[3]?.includes('Text only') ? 'text' : 'both'
+            const supabase = createClient()
+            const { data: updatedProfile, error } = await supabase
+              .from('users')
+              .update({
+                candidate_profile: {
+                  ...(profile?.candidate_profile || {}),
+                  onboardingComplete: true,
+                  targetRole: answers[0],
+                  targetTrack: answers[1],
+                  preferredMode: mode,
+                  bio: answers[4],
+                  skills: answers[5] ? [answers[5]] : profile?.candidate_profile?.skills || [],
+                },
+              })
+              .eq('id', user.id)
+              .select('id')
+              .maybeSingle()
+
+            if (error || !updatedProfile) {
+              console.error('Unable to persist candidate onboarding.', error?.code)
+              setAccountDataError(
+                'Your setup could not be saved to your account. Please try again before continuing.',
+              )
+              return
+            }
+            await refreshProfile()
+          }
+
           setOnboarded(true)
           update({ onboardingComplete: true }, 'Candidate completed onboarding')
-          if (!user) return
-          const mode = answers[3]?.includes('Text only') ? 'text' : 'both'
-          const supabase = createClient()
-          await supabase
-            .from('users')
-            .update({
-              candidate_profile: {
-                ...(profile?.candidate_profile || {}),
-                targetRole: answers[0],
-                targetTrack: answers[1],
-                preferredMode: mode,
-                bio: answers[4],
-                skills: answers[5] ? [answers[5]] : profile?.candidate_profile?.skills || [],
-              },
-            })
-            .eq('id', user.id)
-          await refreshProfile()
         }}
         exit={exit}
       />
@@ -1780,10 +1985,7 @@ export default function CandidateApp({
     page === 'dashboard' ? (
       <Dashboard go={setPage} />
     ) : page === 'setup' ? (
-      <AISetup
-        start={() => setPage('session')}
-        onOpenJdMatcher={() => setShowJdModal(true)}
-      />
+      <AISetup start={() => setPage('session')} onOpenJdMatcher={() => setShowJdModal(true)} />
     ) : page === 'report' ? (
       <Report go={setPage} report={latestReport} />
     ) : page === 'history' ? (
@@ -1795,11 +1997,28 @@ export default function CandidateApp({
     ) : page === 'tracks' ? (
       <Tracks go={setPage} />
     ) : (
-      <Phase3Page page={page} go={(p) => setPage(p as Page)} />
+      <Phase3Page
+        page={page}
+        go={(p) => setPage(p as Page)}
+        questions={questionBank}
+        savedQuestionIds={savedQuestionIds}
+        savingQuestionId={savingQuestionId}
+        selectedQuestion={selectedQuestion}
+        onToggleSavedQuestion={(id) => void toggleSavedQuestion(id)}
+        onOpenQuestion={openQuestion}
+      />
     )
 
   return (
     <Shell page={page} setPage={setPage} exit={exit}>
+      {accountDataError && (
+        <p
+          role="alert"
+          className="mb-4 rounded-xl border border-danger-border bg-danger-soft p-3 text-sm text-danger"
+        >
+          {accountDataError}
+        </p>
+      )}
       {view}
       <JobDescriptionModal
         isOpen={showJdModal}

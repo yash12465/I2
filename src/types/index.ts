@@ -95,7 +95,6 @@ export interface QuestionItem {
   commonPitfalls: string
   sourceType: 'expert_authored' | 'public_historical' | 'ai_practice'
   sourceCitation?: string
-  isSaved?: boolean
   timesPractised: number
 }
 

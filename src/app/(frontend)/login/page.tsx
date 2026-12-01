@@ -2,12 +2,13 @@
 
 import { Briefcase, Check, ShieldCheck, Sparkles, Target, TriangleAlert } from 'lucide-react'
 import Link from 'next/link'
-import { useRouter, useSearchParams } from 'next/navigation'
+import { useSearchParams } from 'next/navigation'
 import type React from 'react'
 import { Suspense, useEffect, useState } from 'react'
 import { RippleButton } from '@/components/ui/RippleButton'
 import { clearDemoRoleCookie, setDemoRoleCookie } from '@/lib/demo-role'
 import { getErrorMessage } from '@/lib/error-message'
+import { appRoleHomePath, isAccountSuspended, isAppRole } from '@/lib/supabase/auth-policy'
 import { createClient } from '@/lib/supabase/client'
 
 type RoleId = 'candidate' | 'interviewer' | 'admin'
@@ -54,9 +55,9 @@ const roles = [
 ]
 
 function LoginForm() {
-  const router = useRouter()
   const searchParams = useSearchParams()
   const redirectTo = searchParams.get('redirectTo') || ''
+  const authNotice = searchParams.get('error')
   const isDemoMode = process.env.NODE_ENV === 'development'
 
   const [email, setEmail] = useState(isDemoMode ? roles[0].email : '')
@@ -72,18 +73,29 @@ function LoginForm() {
     // Visiting login intentionally: drop any leftover demo session so the three
     // role cards (Candidate / Interviewer / Admin) stay visible and selectable.
     clearDemoRoleCookie()
-    try {
-      const saved = localStorage.getItem(ROLE_STORAGE_KEY) as RoleId | null
-      if (saved === 'candidate' || saved === 'interviewer' || saved === 'admin') {
-        const role = roles.find((item) => item.id === saved) || roles[0]
-        setRolePreset(role.id)
-        setEmail(role.email)
-        setPassword(role.pass)
-      }
-    } catch {
-      // Selection still works without storage.
+    if (authNotice === 'profile-unavailable') {
+      setError(
+        'Your account profile is not ready yet. Please try again shortly or contact support.',
+      )
+    } else if (authNotice === 'account-suspended') {
+      setError('This account is suspended. Contact support if you believe this is a mistake.')
     }
-  }, [])
+    if (isDemoMode) {
+      try {
+        const saved = localStorage.getItem(ROLE_STORAGE_KEY) as RoleId | null
+        if (saved === 'candidate' || saved === 'interviewer' || saved === 'admin') {
+          const role = roles.find((item) => item.id === saved)
+          if (role) {
+            setRolePreset(role.id)
+            setEmail(role.email)
+            setPassword(role.pass)
+          }
+        }
+      } catch {
+        // Selection still works without storage.
+      }
+    }
+  }, [authNotice, isDemoMode])
 
   const current = roles.find((role) => role.id === rolePreset) || roles[0]
 
@@ -116,9 +128,7 @@ function LoginForm() {
       }
     }
     if (defaultTarget) return defaultTarget
-    if (userRole === 'admin') return '/staff'
-    if (userRole === 'interviewer') return '/app/interviewer'
-    return '/app/candidate'
+    return isAppRole(userRole) ? appRoleHomePath(userRole) : '/login?error=profile-unavailable'
   }
 
   const navigateAfterLogin = (userRole: string, defaultTarget?: string) => {
@@ -176,19 +186,30 @@ function LoginForm() {
         throw signInError
       }
 
-      let determinedRole = data.user?.user_metadata?.role || 'candidate'
-      const { data: profileData } = await supabase
+      if (!data.user) throw new Error('Unable to verify your signed-in account. Please try again.')
+      const { data: profileData, error: profileError } = await supabase
         .from('users')
-        .select('role')
+        .select('role, status')
         .eq('id', data.user.id)
         .maybeSingle()
-      if (profileData?.role) determinedRole = profileData.role
+      if (profileError) {
+        console.error('Unable to load the signed-in user profile.', profileError.code)
+        throw new Error('Unable to verify your account profile. Please try again shortly.')
+      }
+      if (!profileData || !isAppRole(profileData.role)) {
+        throw new Error('Your account profile is not ready yet. Please try again shortly.')
+      }
+      if (isAccountSuspended(profileData.status)) {
+        throw new Error(
+          'This account is suspended. Contact support if you believe this is a mistake.',
+        )
+      }
       try {
-        localStorage.setItem(ROLE_STORAGE_KEY, determinedRole)
+        localStorage.setItem(ROLE_STORAGE_KEY, profileData.role)
       } catch {
         // Ignore storage failures.
       }
-      router.push(resolveTarget(determinedRole))
+      window.location.assign(resolveTarget(profileData.role))
     } catch (err) {
       setError(getErrorMessage(err, 'Invalid email or password. Please try again.'))
     } finally {
@@ -227,41 +248,41 @@ function LoginForm() {
         {isDemoMode && (
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-6">
             {roles.map((role) => {
-            const selected = rolePreset === role.id
-            return (
-              <button
-                key={role.id}
-                type="button"
-                aria-pressed={selected}
-                onClick={() => selectRole(role.id)}
-                className={`login-role-card text-left rounded-2xl border p-4 transition-all duration-200 ${
-                  selected
-                    ? 'border-brand bg-brand-soft/60 ring-2 ring-brand shadow-md scale-[1.01]'
-                    : 'border-border bg-surface hover:border-border-strong hover:-translate-y-0.5'
-                }`}
-              >
-                <div className="flex items-start justify-between gap-2 mb-3">
-                  <role.icon size={22} className="text-brand-strong" />
-                  {selected ? (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-brand px-2 py-0.5 text-xs font-bold text-inverse">
-                      <Check size={12} /> Selected
-                    </span>
-                  ) : (
-                    <span className="text-xs font-bold uppercase tracking-wider text-subtle">
-                      {role.id}
-                    </span>
-                  )}
-                </div>
-                <h3 className="text-sm font-bold text-ink">{role.title}</h3>
-                <p className="text-xs text-brand-strong font-semibold mt-0.5">{role.subtitle}</p>
-                <p className="text-xs text-muted mt-2 leading-snug">{role.desc}</p>
-                <div className="mt-4 pt-3 border-t border-border/60">
-                  <strong className="text-xs block text-ink">{role.name}</strong>
-                  <span className="text-xs text-subtle font-mono break-all">{role.email}</span>
-                </div>
-              </button>
-            )
-          })}
+              const selected = rolePreset === role.id
+              return (
+                <button
+                  key={role.id}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => selectRole(role.id)}
+                  className={`login-role-card text-left rounded-2xl border p-4 transition-all duration-200 ${
+                    selected
+                      ? 'border-brand bg-brand-soft/60 ring-2 ring-brand shadow-md scale-[1.01]'
+                      : 'border-border bg-surface hover:border-border-strong hover:-translate-y-0.5'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2 mb-3">
+                    <role.icon size={22} className="text-brand-strong" />
+                    {selected ? (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-brand px-2 py-0.5 text-xs font-bold text-inverse">
+                        <Check size={12} /> Selected
+                      </span>
+                    ) : (
+                      <span className="text-xs font-bold uppercase tracking-wider text-subtle">
+                        {role.id}
+                      </span>
+                    )}
+                  </div>
+                  <h3 className="text-sm font-bold text-ink">{role.title}</h3>
+                  <p className="text-xs text-brand-strong font-semibold mt-0.5">{role.subtitle}</p>
+                  <p className="text-xs text-muted mt-2 leading-snug">{role.desc}</p>
+                  <div className="mt-4 pt-3 border-t border-border/60">
+                    <strong className="text-xs block text-ink">{role.name}</strong>
+                    <span className="text-xs text-subtle font-mono break-all">{role.email}</span>
+                  </div>
+                </button>
+              )
+            })}
           </div>
         )}
 
@@ -361,20 +382,22 @@ function LoginForm() {
             </RippleButton>
           </form>
 
-          {isDemoMode && <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <Link
-              href="/interview/practice-interview?role=candidate"
-              className="rounded-xl border border-border px-3 py-2.5 text-xs font-semibold text-center hover:bg-brand-soft/40"
-            >
-              Test candidate video room
-            </Link>
-            <Link
-              href="/interview/practice-interview?role=interviewer"
-              className="rounded-xl border border-border px-3 py-2.5 text-xs font-semibold text-center hover:bg-success-soft/40"
-            >
-              Test interviewer video room
-            </Link>
-          </div>}
+          {isDemoMode && (
+            <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <Link
+                href="/interview/practice-interview?role=candidate"
+                className="rounded-xl border border-border px-3 py-2.5 text-xs font-semibold text-center hover:bg-brand-soft/40"
+              >
+                Test candidate video room
+              </Link>
+              <Link
+                href="/interview/practice-interview?role=interviewer"
+                className="rounded-xl border border-border px-3 py-2.5 text-xs font-semibold text-center hover:bg-success-soft/40"
+              >
+                Test interviewer video room
+              </Link>
+            </div>
+          )}
 
           <div className="mt-6 pt-5 border-t border-border-soft grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs text-center">
             <Link

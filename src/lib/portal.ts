@@ -82,6 +82,39 @@ export function formatWhen(date: string, time?: string): string {
   })
 }
 
+type ScheduledBooking = {
+  scheduledDate: string
+  scheduledTime?: string
+  startUtc?: string
+  endUtc?: string
+  durationMinutes?: number
+  status?: string
+}
+
+export function bookingStartTimestamp(booking: ScheduledBooking): number | null {
+  const utcStart = booking.startUtc ? Date.parse(booking.startUtc) : Number.NaN
+  if (Number.isFinite(utcStart)) return utcStart
+
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(booking.scheduledDate)) return null
+  const time = booking.scheduledTime || '00:00'
+  if (!/^\d{2}:\d{2}$/.test(time)) return null
+
+  // Booking slots use Asia/Kolkata when no UTC timestamp is available.
+  const start = Date.parse(`${booking.scheduledDate}T${time}:00+05:30`)
+  return Number.isFinite(start) ? start : null
+}
+
+export function isBookingUpcoming(booking: ScheduledBooking, now = Date.now()): boolean {
+  const start = bookingStartTimestamp(booking)
+  if (start === null) return false
+  if (start > now) return true
+  if (booking.status !== 'in_progress') return false
+
+  const utcEnd = booking.endUtc ? Date.parse(booking.endUtc) : Number.NaN
+  const end = Number.isFinite(utcEnd) ? utcEnd : start + (booking.durationMinutes || 0) * 60_000
+  return end > now
+}
+
 export async function loadBookings(role: string, userId: string): Promise<LiveBooking[]> {
   try {
     const data = await api<LiveBooking[]>(

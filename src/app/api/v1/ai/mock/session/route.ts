@@ -1,11 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { InterviewSetuService } from '@/lib/services/interviewsetu-service'
+import { requireRole } from '@/lib/supabase/authorization'
 
 export async function POST(req: NextRequest) {
   try {
+    const auth = await requireRole(['candidate'])
+    if (!auth.ok) return auth.response
     const body = await req.json()
     const session = InterviewSetuService.createAISession({
-      candidateId: body.candidateId || 'usr-cand-1',
+      candidateId: auth.actor.id,
       trackTitle: body.trackTitle || 'Software Engineering',
       mode: body.mode || 'Realistic Mock',
       topic: body.topic || 'Project explanation & architecture trade-offs',
@@ -13,6 +16,10 @@ export async function POST(req: NextRequest) {
     })
     return NextResponse.json({ success: true, data: session }, { status: 201 })
   } catch (err: any) {
-    return NextResponse.json({ success: false, error: err.message }, { status: 400 })
+    console.error('Unable to create mock interview.', err)
+    return NextResponse.json(
+      { success: false, error: 'Unable to create mock interview.' },
+      { status: 400 },
+    )
   }
 }

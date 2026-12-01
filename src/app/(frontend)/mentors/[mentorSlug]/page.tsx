@@ -7,7 +7,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { PublicFooter } from '@/components/public/PublicFooter'
 import { PublicNav } from '@/components/public/PublicNav'
 import { PageLoadState } from '@/components/ui/LoadState'
-import { apiUrl } from '@/lib/api'
+import { apiFetch } from '@/lib/api'
 import { useAuth } from '@/lib/supabase/use-auth'
 import { useApi } from '@/lib/use-api'
 import type { BookingRecord, MentorSlot, User } from '@/types'
@@ -31,24 +31,43 @@ function MentorProfileView({ initialMentors }: { initialMentors: User[] }) {
 
   // Booking options
   const [duration, setDuration] = useState<30 | 45 | 60>(45)
-  const [selectedDate, setSelectedDate] = useState<string>('2026-11-03')
+  const [selectedDate, setSelectedDate] = useState<string>(() =>
+    new Date().toISOString().slice(0, 10),
+  )
   const [selectedSlot, setSelectedSlot] = useState<MentorSlot | null>(null)
   const [bookingStep, setBookingStep] = useState<'details' | 'brief' | 'success'>('details')
 
   // Candidate brief inputs
   const [targetRole, setTargetRole] = useState(
-    mentor.interviewerProfile?.domains[0] || 'Software Engineering',
+    profile?.candidate_profile?.targetTrack ||
+      profile?.candidate_profile?.targetRole ||
+      mentor.interviewerProfile?.domains[0] ||
+      'Software Engineering',
   )
-  const [focusArea, setFocusArea] = useState('System Design & Architecture')
+  const [focusArea, setFocusArea] = useState(
+    profile?.candidate_profile?.skills?.slice(0, 3).join(', ') || 'System Design & Architecture',
+  )
   const [notes, setNotes] = useState('')
   const [consentShare, setConsentShare] = useState(true)
 
   // API State
   const [slots, setSlots] = useState<(MentorSlot & { isAvailable: boolean; reason?: string })[]>([])
   const [loadingSlots, setLoadingSlots] = useState(false)
+  const [availabilityError, setAvailabilityError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [bookingError, setBookingError] = useState<string | null>(null)
   const [confirmedBooking, setConfirmedBooking] = useState<BookingRecord | null>(null)
+
+  useEffect(() => {
+    const candidateProfile = profile?.candidate_profile
+    if (!candidateProfile) return
+
+    const selectedTrack = candidateProfile.targetTrack || candidateProfile.targetRole
+    if (selectedTrack) setTargetRole(selectedTrack)
+    if (candidateProfile.skills?.length) {
+      setFocusArea(candidateProfile.skills.slice(0, 3).join(', '))
+    }
+  }, [profile?.candidate_profile])
 
   // Package definitions
   const packages = {
@@ -74,21 +93,29 @@ function MentorProfileView({ initialMentors }: { initialMentors: User[] }) {
     async (selectedDuration: number) => {
       try {
         setLoadingSlots(true)
-        const res = await fetch(
-          apiUrl(`/mentors/${mentor.id}/availability?duration=${selectedDuration}`),
+        setAvailabilityError(null)
+        const res = await apiFetch(
+          `/mentors/${mentor.id}/availability?duration=${selectedDuration}`,
         )
         const json = await res.json()
-        if (json.success && json.data?.slots) {
+        if (res.ok && json.success && Array.isArray(json.data?.slots)) {
           setSlots(json.data.slots)
           // Auto-select first available slot
           const firstAvail = json.data.slots.find((s: (typeof slots)[number]) => s.isAvailable)
           if (firstAvail) {
             setSelectedDate(firstAvail.date)
             setSelectedSlot(firstAvail)
+          } else {
+            setSelectedSlot(null)
           }
+        } else {
+          setSlots([])
+          setSelectedSlot(null)
+          setAvailabilityError(json.error || 'Could not load interview availability.')
         }
-      } catch {
-        // Fallback
+      } catch (error) {
+        console.error('Unable to load interviewer availability.', error)
+        setAvailabilityError('Could not reach the interview scheduling service. Try again shortly.')
       } finally {
         setLoadingSlots(false)
       }
@@ -125,7 +152,7 @@ function MentorProfileView({ initialMentors }: { initialMentors: User[] }) {
         headers.Authorization = `Bearer ${session.access_token}`
       }
 
-      const res = await fetch(apiUrl('/bookings'), {
+      const res = await apiFetch('/bookings', {
         method: 'POST',
         headers,
         body: JSON.stringify({
@@ -452,6 +479,14 @@ function MentorProfileView({ initialMentors }: { initialMentors: User[] }) {
                         </span>
                       </div>
 
+                      {availabilityError && (
+                        <p
+                          role="alert"
+                          className="mb-3 rounded-xl bg-danger-soft p-3 text-xs text-danger"
+                        >
+                          {availabilityError}
+                        </p>
+                      )}
                       {loadingSlots ? (
                         <div className="p-8 text-center text-xs text-subtle bg-surface-soft rounded-2xl">
                           Scanning mentor calendar & verifying real-time conflict locks...

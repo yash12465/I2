@@ -4,7 +4,9 @@ import type React from 'react'
 import { useEffect, useState } from 'react'
 import { apiUrl } from '@/lib/api'
 import {
+  bookingStartTimestamp,
   formatWhen,
+  isBookingUpcoming,
   loadBookings,
   loadJson,
   loadNotifications,
@@ -768,7 +770,16 @@ function Shell({
               cursor: 'pointer',
             }}
           >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
               <circle cx="12" cy="12" r="10" />
               <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
               <line x1="12" y1="17" x2="12.01" y2="17" />
@@ -843,7 +854,13 @@ function Dashboard({ go }: { go: (p: Page) => void }) {
     })
   }, [mentorId])
 
-  const upcoming = bookings.filter((booking) => booking.status === 'confirmed')
+  const upcoming = bookings
+    .filter((booking) => booking.status === 'confirmed' && isBookingUpcoming(booking))
+    .sort(
+      (a, b) =>
+        (bookingStartTimestamp(a) ?? Number.MAX_SAFE_INTEGER) -
+        (bookingStartTimestamp(b) ?? Number.MAX_SAFE_INTEGER),
+    )
   const completed = bookings.filter((booking) => booking.status === 'completed')
   const netPaise = completed.reduce(
     (sum, booking) => sum + (booking.pricePaise - booking.platformFeePaise),
@@ -1000,7 +1017,9 @@ function Dashboard({ go }: { go: (p: Page) => void }) {
           </button>
         </div>
         {upcoming.length === 0 ? (
-          <p>No open booking requests. Confirmed sessions show up as soon as a candidate books you.</p>
+          <p>
+            No open booking requests. Confirmed sessions show up as soon as a candidate books you.
+          </p>
         ) : (
           upcoming.map((booking) => (
             <div key={booking.id}>
@@ -1167,7 +1186,9 @@ function SessionRoom({ go }: { go: (p: Page) => void }) {
             Room{' '}
             <input
               value={roomId}
-              onChange={(event) => setRoomId(event.target.value.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 80))}
+              onChange={(event) =>
+                setRoomId(event.target.value.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 80))
+              }
               className="w-40 border-b border-border bg-transparent text-xs text-ink"
               aria-label="Interview room code"
             />
@@ -1790,7 +1811,12 @@ function Reviews({
 }) {
   const { user } = useAuth()
   const mentorId = user?.id || 'usr-mentor-1'
-  const [stats, setStats] = useState({ averageRating: 0, totalReviews: 0, technicalAverage: 0, communicationAverage: 0 })
+  const [stats, setStats] = useState({
+    averageRating: 0,
+    totalReviews: 0,
+    technicalAverage: 0,
+    communicationAverage: 0,
+  })
   const [reviews, setReviews] = useState<
     { id: string; candidateName: string; rating: number; reviewText: string }[]
   >([])
@@ -1812,7 +1838,9 @@ function Reviews({
   }, [mentorId])
 
   const cards = reviews.length
-    ? reviews.map((review) => [review.candidateName, `${review.rating}/5`, review.reviewText] as const)
+    ? reviews.map(
+        (review) => [review.candidateName, `${review.rating}/5`, review.reviewText] as const,
+      )
     : []
 
   return (
@@ -1846,25 +1874,25 @@ function Reviews({
         </section>
       ) : (
         cards.map((x) => (
-        <section className="review-card" key={x[2]}>
-          <div className="candidate-initial">
-            {x[0]
-              .split(' ')
-              .map((v) => v[0])
-              .join('')}
-          </div>
-          <div>
-            <span>PUBLISHED REVIEW · {x[1]}</span>
-            <h3>{x[0]}</h3>
-            <p>{x[2]}</p>
-            <button type="button" onClick={() => onReply(x[0])}>
-              Write public response
-            </button>
-            <button type="button" onClick={() => onReport(x[0])}>
-              Report for moderation
-            </button>
-          </div>
-        </section>
+          <section className="review-card" key={x[2]}>
+            <div className="candidate-initial">
+              {x[0]
+                .split(' ')
+                .map((v) => v[0])
+                .join('')}
+            </div>
+            <div>
+              <span>PUBLISHED REVIEW · {x[1]}</span>
+              <h3>{x[0]}</h3>
+              <p>{x[2]}</p>
+              <button type="button" onClick={() => onReply(x[0])}>
+                Write public response
+              </button>
+              <button type="button" onClick={() => onReport(x[0])}>
+                Report for moderation
+              </button>
+            </div>
+          </section>
         ))
       )}
     </>

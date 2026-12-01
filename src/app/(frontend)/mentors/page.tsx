@@ -21,12 +21,14 @@ export default function MentorsIndexPage() {
     'Data Analytics',
   ]
 
-  const filtered = initialMentors.filter((m) => {
-    if (selectedDomain === 'All') return true
-    return m.interviewerProfile?.domains.some((d) =>
-      d.toLowerCase().includes(selectedDomain.toLowerCase()),
-    )
-  })
+  const filtered = initialMentors
+    .filter((m) => m.status === 'active' && m.interviewerProfile?.verificationStatus === 'approved')
+    .filter((m) => {
+      if (selectedDomain === 'All') return true
+      return m.interviewerProfile?.domains.some((d) =>
+        d.toLowerCase().includes(selectedDomain.toLowerCase()),
+      )
+    })
 
   return (
     <div className="min-h-screen bg-surface-soft flex flex-col">

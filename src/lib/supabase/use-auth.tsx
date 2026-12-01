@@ -3,10 +3,10 @@
 import type { Session, User } from '@supabase/supabase-js'
 import { useRouter } from 'next/navigation'
 import type React from 'react'
-import { createContext, useCallback, useContext, useEffect, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { clearDemoRoleCookie } from '@/lib/demo-role'
-import type { UserRole } from '@/types'
 import type { UserRow } from '@/types/profile'
+import { isAppRole } from './auth-policy'
 import { createClient } from './client'
 
 interface AuthContextType {
@@ -37,9 +37,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true)
   const router = useRouter()
   const [supabase] = useState(createClient)
+  const profileRequestId = useRef(0)
 
   const fetchProfile = useCallback(
     async (currentUser: User) => {
+      const requestId = ++profileRequestId.current
+      setProfile(null)
+      setRole('candidate')
       try {
         const { data, error } = await supabase
           .from('users')
@@ -47,17 +51,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           .eq('id', currentUser.id)
           .maybeSingle()
 
-        if (error) console.warn('Profile lookup failed, using auth metadata:', error.message)
-        if (data) {
+        if (requestId !== profileRequestId.current) return
+        if (error) {
+          console.error('Unable to load the signed-in user profile.', error.code)
+        } else if (data && isAppRole(data.role)) {
           setProfile(data)
           setRole(data.role)
-        } else {
-          // Fallback to metadata if public.users is syncing
-          const metaRole: UserRole = currentUser.user_metadata?.role || 'candidate'
-          setRole(metaRole)
         }
       } catch (e) {
-        console.error('Error fetching profile:', e)
+        if (requestId === profileRequestId.current) {
+          console.error('Unable to load the signed-in user profile.', e)
+        }
       }
     },
     [supabase],
@@ -78,11 +82,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const {
         data: { subscription },
       } = supabase.auth.onAuthStateChange(async (_event, newSession) => {
+        setLoading(true)
         setSession(newSession)
         setUser(newSession?.user ?? null)
         if (newSession?.user) {
           await fetchProfile(newSession.user)
         } else {
+          profileRequestId.current += 1
           setProfile(null)
           setRole('candidate')
         }

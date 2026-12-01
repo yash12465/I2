@@ -38,6 +38,7 @@ export interface VerificationDocumentMeta {
 }
 
 export interface CandidateProfileData {
+  onboardingComplete?: boolean
   targetTrack?: string
   targetRole?: string
   preferredLanguage?: string
@@ -47,6 +48,7 @@ export interface CandidateProfileData {
   educationHistory?: EducationEntry[]
   experienceHistory?: ExperienceEntry[]
   resume?: ResumeFileMeta | null
+  savedQuestionIds?: string[]
   completedMocks?: number
   practiceMinutes?: number
   savedQuestionsCount?: number

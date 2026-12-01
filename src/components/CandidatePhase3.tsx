@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { loadNotifications, type AppNotification } from '@/lib/portal'
 import { useAuth } from '@/lib/supabase/use-auth'
+import type { QuestionItem } from '@/lib/data/mock-db'
 import { CandidateSessionsManager } from './booking/CandidateSessionsManager'
 import { CandidateProfileEditor } from './profile/CandidateProfileEditor'
 import { usePrototypeState } from './PrototypeState'
@@ -532,20 +533,12 @@ export function AnswerLab() {
               </label>
             )
           })}
-          {evalError && (
-            <div className="text-xs text-danger py-1">
-              {evalError}
-            </div>
-          )}
+          {evalError && <div className="text-xs text-danger py-1">{evalError}</div>}
           <div className="builder-actions">
             <button type="button" onClick={() => setSavedDraft(true)}>
               {savedDraft ? '✓ Draft saved' : 'Save draft'}
             </button>
-            <button
-              type="button"
-              disabled={evaluating}
-              onClick={handleGetFeedback}
-            >
+            <button type="button" disabled={evaluating} onClick={handleGetFeedback}>
               {evaluating ? 'Analyzing with AI…' : 'Get AI feedback'} <PIcon />
             </button>
           </div>
@@ -596,7 +589,9 @@ export function AnswerLab() {
 
                 {aiResult.improvements && aiResult.improvements.length > 0 && (
                   <div>
-                    <span className="text-[11px] font-bold text-amber-500 block">Areas for Improvement:</span>
+                    <span className="text-[11px] font-bold text-amber-500 block">
+                      Areas for Improvement:
+                    </span>
                     <ul className="text-xs list-disc list-inside space-y-0.5">
                       {aiResult.improvements.map((imp: string, idx: number) => (
                         <li key={idx}>{imp}</li>
@@ -631,21 +626,34 @@ export function AnswerLab() {
   )
 }
 
-const questions = [
-  ['Tell me about yourself.', 'Communication', 'Beginner'],
-  ['Explain a difficult technical decision.', 'Software Engineering', 'Intermediate'],
-  ['Describe a conflict within your team.', 'Behavioural', 'Intermediate'],
-  ['Why are you interested in this role?', 'Motivation', 'Beginner'],
-  ['How would you improve this product?', 'Product thinking', 'Advanced'],
-  ['Explain your final-year project.', 'Project defence', 'Intermediate'],
-]
-
-export function QuestionBank({ go }: { go: Go }) {
+export function QuestionBank({
+  go,
+  questions,
+  savedQuestionIds,
+  savingQuestionId,
+  onToggleSavedQuestion,
+  onOpenQuestion,
+}: {
+  go: Go
+  questions: QuestionItem[]
+  savedQuestionIds: string[]
+  savingQuestionId: string | null
+  onToggleSavedQuestion: (id: string) => void
+  onOpenQuestion: (question: QuestionItem) => void
+}) {
   const [search, setSearch] = useState('')
-  const [saved, setSaved] = useState<number[]>([1])
   const [level, setLevel] = useState('All')
+  const [track, setTrack] = useState('All')
+  const [savedOnly, setSavedOnly] = useState(false)
   const shown = questions.filter(
-    (x) => x[0].toLowerCase().includes(search.toLowerCase()) && (level === 'All' || x[2] === level),
+    (question) =>
+      (!search ||
+        `${question.title} ${question.category} ${question.intent}`
+          .toLowerCase()
+          .includes(search.toLowerCase())) &&
+      (level === 'All' || question.difficulty === level) &&
+      (track === 'All' || question.trackSlug === track) &&
+      (!savedOnly || savedQuestionIds.includes(question.id)),
   )
   return (
     <>
@@ -669,16 +677,32 @@ export function QuestionBank({ go }: { go: Go }) {
           </label>
           <label>
             Track
-            <select>
-              <option>All tracks</option>
-              <option>Software Engineering</option>
-              <option>Communication</option>
+            <select value={track} onChange={(event) => setTrack(event.target.value)}>
+              <option value="All">All tracks</option>
+              {[...new Set(questions.map((question) => question.trackSlug))].map((slug) => (
+                <option key={slug} value={slug}>
+                  {slug.replaceAll('-', ' ')}
+                </option>
+              ))}
             </select>
           </label>
           <label className="check-row">
-            <input type="checkbox" /> Saved only
+            <input
+              type="checkbox"
+              checked={savedOnly}
+              onChange={(event) => setSavedOnly(event.target.checked)}
+            />{' '}
+            Saved only
           </label>
-          <button type="button" onClick={() => setLevel('All')}>
+          <button
+            type="button"
+            onClick={() => {
+              setLevel('All')
+              setTrack('All')
+              setSavedOnly(false)
+              setSearch('')
+            }}
+          >
             Clear filters
           </button>
         </aside>
@@ -696,43 +720,42 @@ export function QuestionBank({ go }: { go: Go }) {
             <button type="button">Most relevant ⌄</button>
           </div>
           <div className="question-list">
-            {shown.map((x, i) => (
-              <article key={x[0]} className="relative">
+            {shown.map((question) => (
+              <article key={question.id} className="relative">
                 <div>
-                  <span>{x[1]}</span>
-                  <span>{x[2]}</span>
+                  <span>{question.category}</span>
+                  <span>{question.difficulty}</span>
                 </div>
-                <h3>{x[0]}</h3>
-                <p>Use this prompt to practise a clear, evidence-based response.</p>
+                <h3>{question.title}</h3>
+                <p>{question.intent}</p>
                 {/* Covers the card so the whole card opens the question; footer actions sit above it. */}
                 <button
                   type="button"
                   className="absolute inset-0 cursor-pointer rounded-[inherit]"
-                  onClick={() => go('question')}
-                  aria-label={`Open question: ${x[0]}`}
+                  onClick={() => onOpenQuestion(question)}
+                  aria-label={`Open question: ${question.title}`}
                 />
                 <footer className="relative z-10">
                   <button
                     type="button"
-                    onClick={() => {
-                      setSaved((s) => (s.includes(i) ? s.filter((n) => n !== i) : [...s, i]))
-                    }}
-                    className={saved.includes(i) ? 'saved' : ''}
+                    disabled={savingQuestionId === question.id}
+                    onClick={() => onToggleSavedQuestion(question.id)}
+                    className={savedQuestionIds.includes(question.id) ? 'saved' : ''}
                   >
                     <PIcon name="bookmark" />
-                    {saved.includes(i) ? 'Saved' : 'Save'}
+                    {savedQuestionIds.includes(question.id) ? 'Saved' : 'Save'}
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      go('setup')
-                    }}
-                  >
+                  <button type="button" onClick={() => go('setup')}>
                     Practise <PIcon />
                   </button>
                 </footer>
               </article>
             ))}
+            {shown.length === 0 && (
+              <p className="py-8 text-center text-sm text-muted">
+                No questions match these filters.
+              </p>
+            )}
           </div>
         </section>
       </div>
@@ -740,11 +763,33 @@ export function QuestionBank({ go }: { go: Go }) {
   )
 }
 
-export function QuestionDetail({ go }: { go: Go }) {
+export function QuestionDetail({
+  go,
+  question,
+  saved,
+  saving,
+  onToggleSaved,
+}: {
+  go: Go
+  question: QuestionItem | null
+  saved: boolean
+  saving: boolean
+  onToggleSaved: () => void
+}) {
   const [example, setExample] = useState(false)
   const [reported, setReported] = useState(false)
-  const [saved, setSaved] = useState(false)
   const [added, setAdded] = useState(false)
+
+  if (!question) {
+    return (
+      <section className="empty-state">
+        <h2>Question unavailable</h2>
+        <button type="button" onClick={() => go('questions')}>
+          Back to question bank
+        </button>
+      </section>
+    )
+  }
 
   return (
     <>
@@ -753,13 +798,15 @@ export function QuestionDetail({ go }: { go: Go }) {
       </button>
       <section className="question-detail-hero">
         <div>
-          <span>SOFTWARE ENGINEERING · INTERMEDIATE</span>
-          <h1>Explain a difficult technical decision you made.</h1>
+          <span>
+            {question.category} · {question.difficulty}
+          </span>
+          <h1>{question.title}</h1>
           <p>Estimated response: 2–3 minutes · Sample practice question</p>
         </div>
         <div>
-          <Button quiet onClick={() => setSaved(!saved)}>
-            <PIcon name="bookmark" /> {saved ? 'Saved ✓' : 'Save'}
+          <Button quiet onClick={onToggleSaved}>
+            <PIcon name="bookmark" /> {saving ? 'Saving…' : saved ? 'Saved ✓' : 'Save'}
           </Button>
           <Button onClick={() => go('setup')}>
             Start AI practice <PIcon />
@@ -769,10 +816,7 @@ export function QuestionDetail({ go }: { go: Go }) {
       <div className="question-detail-layout">
         <article>
           <h2>Why this question is asked</h2>
-          <p>
-            Interviewers use this prompt to understand how you evaluate alternatives, handle
-            constraints and take ownership of technical choices.
-          </p>
+          <p>{question.intent}</p>
           <h2>What to include</h2>
           <div className="include-grid">
             {[
@@ -996,15 +1040,21 @@ export function Profile() {
   )
 }
 
-export function Saved({ go }: { go: Go }) {
+export function Saved({
+  go,
+  questions,
+  onOpenQuestion,
+  onRemoveQuestion,
+}: {
+  go: Go
+  questions: QuestionItem[]
+  onOpenQuestion: (question: QuestionItem) => void
+  onRemoveQuestion: (id: string) => void
+}) {
   const [tab, setTab] = useState('Questions')
   const [removed, setRemoved] = useState<string[]>([])
   const data: Record<string, string[]> = {
-    Questions: [
-      'Explain a difficult technical decision.',
-      'Tell me about a challenge you handled.',
-      'Why are you interested in this role?',
-    ],
+    Questions: questions.map((question) => question.title),
     Lessons: ['Build a confident self-introduction', 'Use STAR without sounding scripted'],
     Answers: ['Project challenge — draft 2'],
     Tracks: ['Software Engineering', 'Communication & Structure'],
@@ -1029,9 +1079,8 @@ export function Saved({ go }: { go: Go }) {
         ))}
       </div>
       <section className="saved-list">
-        {data[tab]
-          .filter((x) => !removed.includes(x))
-          .map((x, i) => (
+        {(tab === 'Questions' ? data[tab] : data[tab].filter((x) => !removed.includes(x))).map(
+          (x, i) => (
             <div key={x}>
               <span className="saved-icon">{String(i + 1).padStart(2, '0')}</span>
               <span>
@@ -1040,18 +1089,36 @@ export function Saved({ go }: { go: Go }) {
               </span>
               <button
                 type="button"
-                onClick={() =>
-                  go(tab === 'Lessons' ? 'lesson' : tab === 'Questions' ? 'question' : 'academy')
-                }
+                onClick={() => {
+                  if (tab === 'Questions') {
+                    const question = questions[i]
+                    if (question) onOpenQuestion(question)
+                    return
+                  }
+                  go(tab === 'Lessons' ? 'lesson' : 'academy')
+                }}
               >
                 Open
               </button>
-              <button type="button" onClick={() => setRemoved([...removed, x])}>
+              <button
+                type="button"
+                onClick={() => {
+                  if (tab === 'Questions') {
+                    const question = questions[i]
+                    if (question) onRemoveQuestion(question.id)
+                    return
+                  }
+                  setRemoved([...removed, x])
+                }}
+              >
                 Remove
               </button>
             </div>
-          ))}
-        {data[tab].every((x) => removed.includes(x)) && (
+          ),
+        )}
+        {(tab === 'Questions'
+          ? questions.length === 0
+          : data[tab].every((x) => removed.includes(x))) && (
           <div className="empty-state">
             <PIcon name="bookmark" />
             <h3>No saved {tab.toLowerCase()}</h3>
@@ -1171,11 +1238,7 @@ export function Notifications({ go }: { go?: Go }) {
       'Today',
     ],
     ['Mentor session confirmed', 'Open My Sessions to manage the booking', 'Today'],
-    [
-      'Continue your preparation plan',
-      'Your next activity is a guided practice.',
-      'Yesterday',
-    ],
+    ['Continue your preparation plan', 'Your next activity is a guided practice.', 'Yesterday'],
   ])
 
   useEffect(() => {
@@ -1487,14 +1550,61 @@ export function Settings() {
   )
 }
 
-export function Phase3Page({ page, go }: { page: string; go: Go }) {
+export function Phase3Page({
+  page,
+  go,
+  questions,
+  savedQuestionIds,
+  savingQuestionId,
+  selectedQuestion,
+  onToggleSavedQuestion,
+  onOpenQuestion,
+}: {
+  page: string
+  go: Go
+  questions: QuestionItem[]
+  savedQuestionIds: string[]
+  savingQuestionId: string | null
+  selectedQuestion: QuestionItem | null
+  onToggleSavedQuestion: (id: string) => void
+  onOpenQuestion: (question: QuestionItem) => void
+}) {
   if (page === 'academy') return <Academy go={go} />
   if (page === 'lesson') return <Lesson go={go} />
   if (page === 'answerLab') return <AnswerLab />
-  if (page === 'questions') return <QuestionBank go={go} />
-  if (page === 'question') return <QuestionDetail go={go} />
+  if (page === 'questions')
+    return (
+      <QuestionBank
+        go={go}
+        questions={questions}
+        savedQuestionIds={savedQuestionIds}
+        savingQuestionId={savingQuestionId}
+        onToggleSavedQuestion={onToggleSavedQuestion}
+        onOpenQuestion={onOpenQuestion}
+      />
+    )
+  if (page === 'question')
+    return (
+      <QuestionDetail
+        go={go}
+        question={selectedQuestion}
+        saved={selectedQuestion ? savedQuestionIds.includes(selectedQuestion.id) : false}
+        saving={selectedQuestion ? savingQuestionId === selectedQuestion.id : false}
+        onToggleSaved={() => {
+          if (selectedQuestion) onToggleSavedQuestion(selectedQuestion.id)
+        }}
+      />
+    )
   if (page === 'profile') return <CandidateProfileEditor />
-  if (page === 'saved') return <Saved go={go} />
+  if (page === 'saved')
+    return (
+      <Saved
+        go={go}
+        questions={questions.filter((question) => savedQuestionIds.includes(question.id))}
+        onOpenQuestion={onOpenQuestion}
+        onRemoveQuestion={onToggleSavedQuestion}
+      />
+    )
   if (page === 'sessions') return <Sessions />
   if (page === 'sessionDetail') return <SessionDetail />
   if (page === 'notifications') return <Notifications go={go} />

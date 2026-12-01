@@ -11,6 +11,7 @@ import {
 } from '@/components/auth/PasswordStrengthMeter'
 import { RippleButton } from '@/components/ui/RippleButton'
 import { getErrorMessage } from '@/lib/error-message'
+import { appRoleHomePath, isAccountSuspended, isAppRole } from '@/lib/supabase/auth-policy'
 import { createClient } from '@/lib/supabase/client'
 
 function RegisterForm() {
@@ -79,13 +80,32 @@ function RegisterForm() {
         throw signUpError
       }
 
-      // Check if session was created immediately (e.g. if email auto-confirm is enabled in Supabase)
       if (data.session) {
-        if (role === 'interviewer') {
-          router.push('/app/interviewer')
-        } else {
-          router.push('/app/candidate')
+        if (!data.user) {
+          throw new Error('Your account was created, but its profile could not be verified yet.')
         }
+        const { data: profile, error: profileError } = await supabase
+          .from('users')
+          .select('role, status')
+          .eq('id', data.user.id)
+          .maybeSingle()
+        if (profileError) {
+          console.error('Unable to verify the new account profile.', profileError.code)
+          throw new Error(
+            'Your account was created, but its profile is not ready yet. Please sign in shortly.',
+          )
+        }
+        if (!profile || !isAppRole(profile.role) || profile.role !== role) {
+          throw new Error(
+            'Your account was created, but its role profile is not ready yet. Please sign in shortly.',
+          )
+        }
+        if (isAccountSuspended(profile.status)) {
+          throw new Error(
+            'This account is suspended. Contact support if you believe this is a mistake.',
+          )
+        }
+        window.location.assign(appRoleHomePath(profile.role))
       } else {
         // Email verification link / OTP sent
         router.push(`/verify-email?email=${encodeURIComponent(email.trim())}`)

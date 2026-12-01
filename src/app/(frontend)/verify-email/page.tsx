@@ -2,15 +2,15 @@
 
 import { TriangleAlert } from 'lucide-react'
 import Link from 'next/link'
-import { useRouter, useSearchParams } from 'next/navigation'
+import { useSearchParams } from 'next/navigation'
 import type React from 'react'
 import { Suspense, useEffect, useState } from 'react'
 import { RippleButton } from '@/components/ui/RippleButton'
 import { getErrorMessage } from '@/lib/error-message'
+import { appRoleHomePath, isAccountSuspended, isAppRole } from '@/lib/supabase/auth-policy'
 import { createClient } from '@/lib/supabase/client'
 
 function VerifyEmailContent() {
-  const router = useRouter()
   const searchParams = useSearchParams()
   const initialEmail = searchParams.get('email') || ''
 
@@ -52,10 +52,10 @@ function VerifyEmailContent() {
         token: otp.trim(),
         type: 'signup',
       })
+      let verifiedUser = data.user
 
       if (verifyError) {
-        // Also try 'email' type in case of signin OTP
-        const { error: secondError } = await supabase.auth.verifyOtp({
+        const { data: secondData, error: secondError } = await supabase.auth.verifyOtp({
           email,
           token: otp.trim(),
           type: 'email',
@@ -63,17 +63,40 @@ function VerifyEmailContent() {
         if (secondError) {
           throw secondError
         }
+        verifiedUser = secondData.user
+      }
+
+      if (!verifiedUser) {
+        throw new Error('Email verified, but your signed-in account could not be confirmed.')
+      }
+
+      const { data: profile, error: profileError } = await supabase
+        .from('users')
+        .select('role, status')
+        .eq('id', verifiedUser.id)
+        .maybeSingle()
+      if (profileError) {
+        console.error(
+          'Unable to verify the account profile after email confirmation.',
+          profileError.code,
+        )
+        throw new Error(
+          'Email verified, but your account profile is not ready yet. Please sign in shortly.',
+        )
+      }
+      if (!profile || !isAppRole(profile.role)) {
+        throw new Error(
+          'Email verified, but your account profile is not ready yet. Please sign in shortly.',
+        )
+      }
+      if (isAccountSuspended(profile.status)) {
+        throw new Error(
+          'This account is suspended. Contact support if you believe this is a mistake.',
+        )
       }
 
       setSuccessMsg('Email verified successfully! Redirecting to your workspace...')
-      const userRole = data?.user?.user_metadata?.role || 'candidate'
-      setTimeout(() => {
-        if (userRole === 'interviewer') {
-          router.push('/app/interviewer')
-        } else {
-          router.push('/app/candidate')
-        }
-      }, 1200)
+      window.setTimeout(() => window.location.assign(appRoleHomePath(profile.role)), 1200)
     } catch (err) {
       setError(getErrorMessage(err, 'Invalid or expired verification code.'))
     } finally {

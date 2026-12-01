@@ -7519,42 +7519,59 @@ footer.landing-footer a:hover {
   }
 }
 
-/* Full-surface liquid hover: clipped, smooth, and cancelled immediately on leave. */
+/* Keep the ripple clipped to each interactive surface. */
 button {
   position: relative;
   isolation: isolate;
   overflow: hidden;
 }
 
-button:hover::after,
-.button:hover::after,
-.app-button:hover::after {
-  animation: liquidCover 0.68s cubic-bezier(0.2, 0.75, 0.25, 1) 1 forwards !important;
+.button,
+.app-button {
+  isolation: isolate;
 }
-button:not(:hover)::after,
-.button:not(:hover)::after,
-.app-button:not(:hover)::after {
-  animation: none !important;
-  opacity: 0 !important;
+
+button:not(.application-progress > button)::after,
+.button::after,
+.app-button::after {
+  content: "";
+  position: absolute;
+  top: var(--water-y, 50%);
+  left: var(--water-x, 50%);
+  z-index: -1;
+  width: max(220%, 140px);
+  aspect-ratio: 1;
+  pointer-events: none;
+  border-radius: 50%;
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(0.05);
+  background: radial-gradient(
+    circle,
+    transparent 0 35%,
+    var(--white-a20) 36% 38%,
+    transparent 39% 57%,
+    var(--white-a12) 58% 60%,
+    transparent 61%
+  );
+}
+
+button.water-drop-active::after,
+.button.water-drop-active::after,
+.app-button.water-drop-active::after {
+  animation: waterDropWave 0.75s cubic-bezier(0.16, 0.72, 0.25, 1) forwards;
 }
 button > * {
   position: relative;
   z-index: 1;
 }
-@keyframes liquidCover {
+@keyframes waterDropWave {
   0% {
-    opacity: 0;
-    transform: translate3d(-82%, 28%, 0) rotate(-12deg) scale(0.72);
-  }
-  24% {
-    opacity: 0.75;
-  }
-  70% {
-    opacity: 0.42;
+    opacity: 0.65;
+    transform: translate(-50%, -50%) scale(0.05);
   }
   100% {
-    opacity: 0.18;
-    transform: translate3d(18%, -8%, 0) rotate(7deg) scale(1.22);
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1);
   }
 }
 html[data-reduced-motion="true"] *,

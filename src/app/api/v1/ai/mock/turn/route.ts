@@ -1,20 +1,23 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { AIService } from '@/lib/ai/ai-service'
 import { InterviewSetuService } from '@/lib/services/interviewsetu-service'
+import { requireRole } from '@/lib/supabase/authorization'
 
 export async function POST(req: NextRequest) {
   try {
+    const auth = await requireRole(['candidate'])
+    if (!auth.ok) return auth.response
     const body = await req.json()
     const answerText = body.answerText || body.candidateAnswer
     if (!body.sessionId || !answerText) {
       return NextResponse.json(
         { success: false, error: 'Missing sessionId or answerText' },
-        { status: 400 }
+        { status: 400 },
       )
     }
 
     const session = InterviewSetuService.getAISession(body.sessionId)
-    if (!session) {
+    if (!session || session.candidateId !== auth.actor.id) {
       return NextResponse.json({ success: false, error: 'Session not found' }, { status: 404 })
     }
 
@@ -32,6 +35,10 @@ export async function POST(req: NextRequest) {
       },
     })
   } catch (err: any) {
-    return NextResponse.json({ success: false, error: err.message }, { status: 400 })
+    console.error('Unable to submit mock interview answer.', err)
+    return NextResponse.json(
+      { success: false, error: 'Unable to submit mock interview answer.' },
+      { status: 400 },
+    )
   }
 }

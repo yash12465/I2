@@ -1,6 +1,15 @@
 'use client'
 
-import { AlertCircle, Brain, Briefcase, CheckCircle2, FileText, GraduationCap, Sparkles, TriangleAlert } from 'lucide-react'
+import {
+  AlertCircle,
+  Brain,
+  Briefcase,
+  CheckCircle2,
+  FileText,
+  GraduationCap,
+  Sparkles,
+  TriangleAlert,
+} from 'lucide-react'
 import type React from 'react'
 import { useEffect, useState } from 'react'
 import { getErrorMessage } from '@/lib/error-message'
@@ -234,7 +243,8 @@ export function CandidateProfileEditor() {
       setResumeAiData({
         extractedData: {
           name: name || 'Aarav Kumar',
-          summary: 'Software engineering student with strong hands-on experience in backend services, databases, and API development.',
+          summary:
+            'Software engineering student with strong hands-on experience in backend services, databases, and API development.',
           strengths: [
             'Demonstrated practical proficiency in relational database design & indexing.',
             'Experience implementing distributed systems patterns and idempotent APIs.',
@@ -242,7 +252,11 @@ export function CandidateProfileEditor() {
           missingSkills: ['Kubernetes Helm charts', 'Kafka stream processing'],
         },
         skills: ['TypeScript', 'Node.js', 'PostgreSQL', 'Docker', 'Redis', 'System Design'],
-        recommendedRoles: ['Backend Engineer', 'Full Stack Developer', 'Cloud Infrastructure Intern'],
+        recommendedRoles: [
+          'Backend Engineer',
+          'Full Stack Developer',
+          'Cloud Infrastructure Intern',
+        ],
         suggestedQuestions: [
           'How did you achieve a 99.4% reduction in duplicate webhooks with your idempotency queue?',
           'Walk me through how you benchmarked and indexed the high-throughput pipeline in PostgreSQL.',
@@ -255,7 +269,9 @@ export function CandidateProfileEditor() {
 
   const handleApplyExtractedSkills = (aiSkills: string[]) => {
     setSkills((prev) => Array.from(new Set([...prev, ...aiSkills])))
-    showToast(`Added ${aiSkills.length} AI-extracted skills to your profile! Remember to save changes.`)
+    showToast(
+      `Added ${aiSkills.length} AI-extracted skills to your profile! Remember to save changes.`,
+    )
   }
 
   // Add / Edit Education
@@ -318,7 +334,7 @@ export function CandidateProfileEditor() {
       resume,
       completedMocks: profile?.candidate_profile?.completedMocks || 3,
       practiceMinutes: profile?.candidate_profile?.practiceMinutes || 45,
-      savedQuestionsCount: profile?.candidate_profile?.savedQuestionsCount || 8,
+      savedQuestionsCount: profile?.candidate_profile?.savedQuestionIds?.length ?? 0,
       lessonsCompletedCount: profile?.candidate_profile?.lessonsCompletedCount || 4,
     }
 
@@ -791,7 +807,9 @@ export function CandidateProfileEditor() {
                       onClick={handleAnalyzeResume}
                       className="px-3.5 py-1.5 rounded-xl bg-brand hover:bg-brand-hover text-inverse text-xs font-bold inline-flex items-center gap-1.5 transition-all shadow-2xs disabled:opacity-50"
                     >
-                      <Sparkles className={`w-3.5 h-3.5 ${analyzingResume ? 'animate-spin' : ''}`} />
+                      <Sparkles
+                        className={`w-3.5 h-3.5 ${analyzingResume ? 'animate-spin' : ''}`}
+                      />
                       <span>{analyzingResume ? 'Analyzing...' : 'Analyze with AI'}</span>
                     </button>
                     {resumeSignedUrl && (
@@ -883,35 +901,38 @@ export function CandidateProfileEditor() {
                           <AlertCircle className="w-3.5 h-3.5" /> High-Value Skill Gaps
                         </span>
                         <ul className="text-[11px] text-body list-disc list-inside space-y-0.5">
-                          {resumeAiData.extractedData.missingSkills.map((gap: string, i: number) => (
-                            <li key={i}>{gap}</li>
-                          ))}
+                          {resumeAiData.extractedData.missingSkills.map(
+                            (gap: string, i: number) => (
+                              <li key={i}>{gap}</li>
+                            ),
+                          )}
                         </ul>
                       </div>
                     )}
                   </div>
 
                   {/* Suggested Tailored Questions */}
-                  {resumeAiData.suggestedQuestions && resumeAiData.suggestedQuestions.length > 0 && (
-                    <div className="space-y-2 pt-1 border-t border-border/60">
-                      <span className="text-xs font-bold text-ink block">
-                        Tailored Interview Questions Based on Your Projects:
-                      </span>
-                      <div className="space-y-1.5">
-                        {resumeAiData.suggestedQuestions.map((q: string, idx: number) => (
-                          <div
-                            key={idx}
-                            className="p-2.5 rounded-xl bg-surface-soft border border-border/80 text-xs text-ink flex items-start gap-2"
-                          >
-                            <span className="w-4 h-4 rounded-full bg-brand/10 text-brand text-[10px] font-bold flex items-center justify-center shrink-0 mt-0.5">
-                              {idx + 1}
-                            </span>
-                            <span className="leading-relaxed">{q}</span>
-                          </div>
-                        ))}
+                  {resumeAiData.suggestedQuestions &&
+                    resumeAiData.suggestedQuestions.length > 0 && (
+                      <div className="space-y-2 pt-1 border-t border-border/60">
+                        <span className="text-xs font-bold text-ink block">
+                          Tailored Interview Questions Based on Your Projects:
+                        </span>
+                        <div className="space-y-1.5">
+                          {resumeAiData.suggestedQuestions.map((q: string, idx: number) => (
+                            <div
+                              key={idx}
+                              className="p-2.5 rounded-xl bg-surface-soft border border-border/80 text-xs text-ink flex items-start gap-2"
+                            >
+                              <span className="w-4 h-4 rounded-full bg-brand/10 text-brand text-[10px] font-bold flex items-center justify-center shrink-0 mt-0.5">
+                                {idx + 1}
+                              </span>
+                              <span className="leading-relaxed">{q}</span>
+                            </div>
+                          ))}
+                        </div>
                       </div>
-                    </div>
-                  )}
+                    )}
                 </div>
               )}
 

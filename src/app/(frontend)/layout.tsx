@@ -4,6 +4,7 @@ import type React from 'react'
 import { appearanceInitScript, DEFAULT_APPEARANCE } from '@/lib/appearance-config'
 import { BodyCustomCode, renderHeadCustomCode } from '@/lib/make-custom-code'
 import { makeSiteSettings, sanitizeHtmlAttribute } from '@/lib/make-site-settings'
+import { WaterDropHover } from '@/components/ui/WaterDropHover'
 import { AuthProvider } from '@/lib/supabase/use-auth'
 import './styles.css'
 
@@ -72,6 +73,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <div id="root" tabIndex={-1}>
           <AuthProvider>{children}</AuthProvider>
         </div>
+        <WaterDropHover />
         {googleAnalyticsId && (
           <>
             <Script

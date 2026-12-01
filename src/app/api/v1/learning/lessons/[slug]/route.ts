@@ -1,17 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { InterviewSetuService } from '@/lib/services/interviewsetu-service'
+import { requireRole } from '@/lib/supabase/authorization'
 
-export async function GET(
-  req: NextRequest,
-  { params }: { params: Promise<{ slug: string }> }
-) {
+export async function GET(req: NextRequest, { params }: { params: Promise<{ slug: string }> }) {
+  const auth = await requireRole(['candidate'])
+  if (!auth.ok) return auth.response
   const { slug } = await params
   const lesson = InterviewSetuService.getLessonBySlug(slug)
 
   if (!lesson) {
     return NextResponse.json(
       { success: false, error: `Lesson with slug '${slug}' not found` },
-      { status: 404 }
+      { status: 404 },
     )
   }
 
@@ -21,10 +21,7 @@ export async function GET(
   })
 }
 
-export async function POST(
-  req: NextRequest,
-  { params }: { params: Promise<{ slug: string }> }
-) {
+export async function POST(req: NextRequest, { params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params
   const lesson = InterviewSetuService.getLessonBySlug(slug)
   if (!lesson) {

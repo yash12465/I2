@@ -4,7 +4,8 @@ import { Ban, Calendar, ClipboardList, TriangleAlert } from 'lucide-react'
 import Link from 'next/link'
 import type React from 'react'
 import { useCallback, useEffect, useState } from 'react'
-import { apiUrl } from '@/lib/api'
+import { apiFetch } from '@/lib/api'
+import { bookingStartTimestamp, isBookingUpcoming } from '@/lib/portal'
 import { useAuth } from '@/lib/supabase/use-auth'
 import type { BookingRecord, MentorSlot } from '@/types'
 
@@ -20,6 +21,7 @@ export function InterviewerScheduleManager({
   const [slots, setSlots] = useState<MentorSlot[]>([])
   const [bookings, setBookings] = useState<BookingRecord[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [bookingFilter, setBookingFilter] = useState<
     'Requests' | 'Upcoming' | 'Completed' | 'Cancelled'
   >('Requests')
@@ -68,24 +70,32 @@ export function InterviewerScheduleManager({
   const fetchData = useCallback(async () => {
     try {
       setLoading(true)
+      setLoadError(null)
       const [slotsRes, bookingsRes] = await Promise.all([
-        fetch(apiUrl(`/mentors/${mentorId}/availability?duration=45`), { cache: 'no-store' }),
-        fetch(apiUrl(`/bookings?role=interviewer&userId=${mentorId}`), { cache: 'no-store' }),
+        apiFetch(`/mentors/${mentorId}/availability?duration=45`, { cache: 'no-store' }),
+        apiFetch(`/bookings?role=interviewer&userId=${mentorId}`, { cache: 'no-store' }),
       ])
 
-      const [slotsJson, bookingsJson] = await Promise.all([
-        slotsRes.json().catch(() => ({})),
-        bookingsRes.json().catch(() => ({})),
-      ])
+      if (!slotsRes.ok || !bookingsRes.ok) {
+        throw new Error('The scheduling service could not load your availability and bookings.')
+      }
 
-      if (slotsJson.success && slotsJson.data?.slots) {
-        setSlots(slotsJson.data.slots)
+      const [slotsJson, bookingsJson] = await Promise.all([slotsRes.json(), bookingsRes.json()])
+
+      if (!slotsJson.success || !Array.isArray(slotsJson.data?.slots)) {
+        throw new Error(slotsJson.error || 'Could not load your availability.')
       }
-      if (bookingsJson.success && Array.isArray(bookingsJson.data)) {
-        setBookings(bookingsJson.data)
+      if (!bookingsJson.success || !Array.isArray(bookingsJson.data)) {
+        throw new Error(bookingsJson.error || 'Could not load your bookings.')
       }
-    } catch {
-      // Fallback
+
+      setSlots(slotsJson.data.slots)
+      setBookings(bookingsJson.data)
+    } catch (error) {
+      console.error('Unable to load interviewer schedule.', error)
+      setLoadError(
+        error instanceof Error ? error.message : 'Could not load your schedule. Try again shortly.',
+      )
     } finally {
       setLoading(false)
     }
@@ -102,7 +112,7 @@ export function InterviewerScheduleManager({
     setSlotError(null)
 
     try {
-      const res = await fetch(apiUrl(`/mentors/${mentorId}/slots`), {
+      const res = await apiFetch(`/mentors/${mentorId}/slots`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -139,7 +149,7 @@ export function InterviewerScheduleManager({
     setBlockError(null)
 
     try {
-      const res = await fetch(apiUrl(`/mentors/${mentorId}/slots`), {
+      const res = await apiFetch(`/mentors/${mentorId}/slots`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -174,7 +184,7 @@ export function InterviewerScheduleManager({
   const handleDeleteSlot = async (slotId: string) => {
     if (!confirm('Are you sure you want to remove this slot from your availability?')) return
     try {
-      const res = await fetch(apiUrl(`/mentors/${mentorId}/slots/${slotId}`), {
+      const res = await apiFetch(`/mentors/${mentorId}/slots/${slotId}`, {
         method: 'DELETE',
       })
       if (res.ok) {
@@ -191,7 +201,7 @@ export function InterviewerScheduleManager({
   // Handle Booking Action (Accept, Reject)
   const handleBookingStatusChange = async (bookingId: string, status: 'confirmed' | 'rejected') => {
     try {
-      const res = await fetch(apiUrl(`/bookings/${bookingId}`), {
+      const res = await apiFetch(`/bookings/${bookingId}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status, actor: 'Interviewer' }),
@@ -218,7 +228,7 @@ export function InterviewerScheduleManager({
     )
       return
     try {
-      const res = await fetch(apiUrl(`/bookings/${bookingId}/no-show`), {
+      const res = await apiFetch(`/bookings/${bookingId}/no-show`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -246,7 +256,7 @@ export function InterviewerScheduleManager({
     setRescheduleError(null)
 
     try {
-      const res = await fetch(apiUrl(`/bookings/${rescheduleBooking.id}/reschedule`), {
+      const res = await apiFetch(`/bookings/${rescheduleBooking.id}/reschedule`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -282,7 +292,7 @@ export function InterviewerScheduleManager({
     setCancelSubmitting(true)
 
     try {
-      const res = await fetch(apiUrl(`/bookings/${cancelBooking.id}/cancel`), {
+      const res = await apiFetch(`/bookings/${cancelBooking.id}/cancel`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -307,31 +317,41 @@ export function InterviewerScheduleManager({
   }
 
   // Filter bookings
-  const filteredBookings = bookings.filter((b) => {
-    const matchesSearch =
-      !search ||
-      b.bookingRef.toLowerCase().includes(search.toLowerCase()) ||
-      b.candidateName.toLowerCase().includes(search.toLowerCase()) ||
-      b.serviceName.toLowerCase().includes(search.toLowerCase())
+  const filteredBookings = bookings
+    .filter((b) => {
+      const matchesSearch =
+        !search ||
+        b.bookingRef.toLowerCase().includes(search.toLowerCase()) ||
+        b.candidateName.toLowerCase().includes(search.toLowerCase()) ||
+        b.serviceName.toLowerCase().includes(search.toLowerCase())
 
-    if (!matchesSearch) return false
+      if (!matchesSearch) return false
 
-    if (bookingFilter === 'Requests') {
-      return (
-        b.status === 'pending' ||
-        b.status === 'slot_held' ||
-        b.status === 'hold' ||
-        b.status === 'payment_pending' ||
-        b.status === 'payment_under_review'
-      )
-    }
-    if (bookingFilter === 'Upcoming') {
-      return b.status === 'confirmed' || b.status === 'rescheduled' || b.status === 'in_progress'
-    }
-    if (bookingFilter === 'Completed') return b.status === 'completed'
-    if (bookingFilter === 'Cancelled') return b.status === 'cancelled' || b.status === 'rejected'
-    return true
-  })
+      if (bookingFilter === 'Requests') {
+        return (
+          b.status === 'pending' ||
+          b.status === 'slot_held' ||
+          b.status === 'hold' ||
+          b.status === 'payment_pending' ||
+          b.status === 'payment_under_review'
+        )
+      }
+      if (bookingFilter === 'Upcoming') {
+        return (
+          (b.status === 'confirmed' || b.status === 'rescheduled' || b.status === 'in_progress') &&
+          isBookingUpcoming(b)
+        )
+      }
+      if (bookingFilter === 'Completed') return b.status === 'completed'
+      if (bookingFilter === 'Cancelled') return b.status === 'cancelled' || b.status === 'rejected'
+      return true
+    })
+    .sort((a, b) =>
+      bookingFilter === 'Upcoming'
+        ? (bookingStartTimestamp(a) ?? Number.MAX_SAFE_INTEGER) -
+          (bookingStartTimestamp(b) ?? Number.MAX_SAFE_INTEGER)
+        : 0,
+    )
 
   return (
     <div className="space-y-6">
@@ -347,6 +367,14 @@ export function InterviewerScheduleManager({
           <span>{toast.type === 'success' ? '✓' : <TriangleAlert size={16} />}</span>
           <span>{toast.message}</span>
         </div>
+      )}
+      {loadError && (
+        <p
+          role="alert"
+          className="rounded-xl border border-danger-border bg-danger-soft p-3 text-xs text-danger"
+        >
+          {loadError}
+        </p>
       )}
 
       {/* Top Controls & Navigation */}
@@ -532,9 +560,10 @@ export function InterviewerScheduleManager({
                   }
                   if (t === 'Upcoming') {
                     return (
-                      b.status === 'confirmed' ||
-                      b.status === 'rescheduled' ||
-                      b.status === 'in_progress'
+                      (b.status === 'confirmed' ||
+                        b.status === 'rescheduled' ||
+                        b.status === 'in_progress') &&
+                      isBookingUpcoming(b)
                     )
                   }
                   if (t === 'Completed') return b.status === 'completed'
@@ -650,6 +679,24 @@ export function InterviewerScheduleManager({
                             ₹{(b.pricePaise / 100).toFixed(0)}
                           </span>
                         </div>
+
+                        {b.briefShared?.consentToShare && (
+                          <div className="mt-3 rounded-xl border border-border-soft bg-surface-soft p-3 text-xs">
+                            <p className="font-semibold text-ink">Candidate preparation brief</p>
+                            <p className="mt-1 text-body">
+                              <span className="font-semibold">Target:</span>{' '}
+                              {b.briefShared.targetRole || b.trackTitle}
+                              {b.briefShared.focusArea
+                                ? ` · Focus: ${b.briefShared.focusArea}`
+                                : ''}
+                            </p>
+                            {b.briefShared.notes && (
+                              <p className="mt-1 whitespace-pre-wrap text-muted">
+                                {b.briefShared.notes}
+                              </p>
+                            )}
+                          </div>
+                        )}
 
                         {isHold && (
                           <p className="text-xs text-warning mt-2 bg-warning-soft/60 p-2 rounded-xl">

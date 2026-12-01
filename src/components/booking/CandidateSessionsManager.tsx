@@ -4,7 +4,8 @@ import { Calendar, Clock, Search, TriangleAlert } from 'lucide-react'
 import Link from 'next/link'
 import type React from 'react'
 import { useCallback, useEffect, useState } from 'react'
-import { apiUrl } from '@/lib/api'
+import { apiFetch } from '@/lib/api'
+import { bookingStartTimestamp, isBookingUpcoming } from '@/lib/portal'
 import { useAuth } from '@/lib/supabase/use-auth'
 import type { BookingRecord } from '@/types'
 import { CandidateReviewModal } from '../reviews/CandidateReviewModal'
@@ -52,7 +53,7 @@ export function CandidateSessionsManager() {
   const fetchBookings = useCallback(async () => {
     try {
       setLoading(true)
-      const res = await fetch(apiUrl(`/bookings?role=candidate&userId=${candidateId}`), {
+      const res = await apiFetch(`/bookings?role=candidate&userId=${candidateId}`, {
         cache: 'no-store',
       })
       const json = await res.json()
@@ -75,40 +76,50 @@ export function CandidateSessionsManager() {
   }, [fetchBookings])
 
   // Filter bookings based on active tab
-  const filtered = bookings.filter((b) => {
-    const matchesSearch =
-      !search ||
-      b.bookingRef.toLowerCase().includes(search.toLowerCase()) ||
-      b.mentorName.toLowerCase().includes(search.toLowerCase()) ||
-      b.serviceName.toLowerCase().includes(search.toLowerCase())
+  const filtered = bookings
+    .filter((b) => {
+      const matchesSearch =
+        !search ||
+        b.bookingRef.toLowerCase().includes(search.toLowerCase()) ||
+        b.mentorName.toLowerCase().includes(search.toLowerCase()) ||
+        b.serviceName.toLowerCase().includes(search.toLowerCase())
 
-    if (!matchesSearch) return false
+      if (!matchesSearch) return false
 
-    if (tab === 'Upcoming') {
-      return b.status === 'confirmed' || b.status === 'rescheduled' || b.status === 'in_progress'
-    }
-    if (tab === 'Pending') {
-      return (
-        b.status === 'pending' ||
-        b.status === 'slot_held' ||
-        b.status === 'hold' ||
-        b.status === 'payment_pending' ||
-        b.status === 'payment_under_review'
-      )
-    }
-    if (tab === 'Completed') {
-      return b.status === 'completed'
-    }
-    if (tab === 'Cancelled') {
-      return (
-        b.status === 'cancelled' ||
-        b.status === 'rejected' ||
-        b.status === 'no_show' ||
-        b.status === 'expired'
-      )
-    }
-    return true
-  })
+      if (tab === 'Upcoming') {
+        return (
+          (b.status === 'confirmed' || b.status === 'rescheduled' || b.status === 'in_progress') &&
+          isBookingUpcoming(b)
+        )
+      }
+      if (tab === 'Pending') {
+        return (
+          b.status === 'pending' ||
+          b.status === 'slot_held' ||
+          b.status === 'hold' ||
+          b.status === 'payment_pending' ||
+          b.status === 'payment_under_review'
+        )
+      }
+      if (tab === 'Completed') {
+        return b.status === 'completed'
+      }
+      if (tab === 'Cancelled') {
+        return (
+          b.status === 'cancelled' ||
+          b.status === 'rejected' ||
+          b.status === 'no_show' ||
+          b.status === 'expired'
+        )
+      }
+      return true
+    })
+    .sort((a, b) =>
+      tab === 'Upcoming'
+        ? (bookingStartTimestamp(a) ?? Number.MAX_SAFE_INTEGER) -
+          (bookingStartTimestamp(b) ?? Number.MAX_SAFE_INTEGER)
+        : 0,
+    )
 
   // Submit Reschedule
   const handleRescheduleSubmit = async (e: React.FormEvent) => {
@@ -119,7 +130,7 @@ export function CandidateSessionsManager() {
     setRescheduleError(null)
 
     try {
-      const res = await fetch(apiUrl(`/bookings/${rescheduleBooking.id}/reschedule`), {
+      const res = await apiFetch(`/bookings/${rescheduleBooking.id}/reschedule`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -160,7 +171,7 @@ export function CandidateSessionsManager() {
     const finalReason = cancelNotes ? `${cancelReason}: ${cancelNotes}` : cancelReason
 
     try {
-      const res = await fetch(apiUrl(`/bookings/${cancelBooking.id}/cancel`), {
+      const res = await apiFetch(`/bookings/${cancelBooking.id}/cancel`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -188,7 +199,7 @@ export function CandidateSessionsManager() {
   const handleMarkNoShow = async (bookingId: string) => {
     if (!confirm('Report that your interviewer did not attend the scheduled interview?')) return
     try {
-      const res = await fetch(apiUrl(`/bookings/${bookingId}/no-show`), {
+      const res = await apiFetch(`/bookings/${bookingId}/no-show`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ actor: 'candidate', reason: 'Interviewer did not join session' }),
@@ -237,7 +248,7 @@ export function CandidateSessionsManager() {
           href="/mentors"
           className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-brand hover:bg-brand-hover text-inverse font-semibold text-xs shadow-sm transition-colors whitespace-nowrap self-start"
         >
-          <span>+ Book a Mentor</span>
+          <span>+ Find an Interview</span>
         </Link>
       </div>
 
@@ -248,9 +259,10 @@ export function CandidateSessionsManager() {
             const count = bookings.filter((b) => {
               if (t === 'Upcoming') {
                 return (
-                  b.status === 'confirmed' ||
-                  b.status === 'rescheduled' ||
-                  b.status === 'in_progress'
+                  (b.status === 'confirmed' ||
+                    b.status === 'rescheduled' ||
+                    b.status === 'in_progress') &&
+                  isBookingUpcoming(b)
                 )
               }
               if (t === 'Pending') {

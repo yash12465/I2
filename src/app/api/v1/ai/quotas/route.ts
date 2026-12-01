@@ -1,13 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { AIService } from '@/lib/ai/ai-service'
+import { requireRole } from '@/lib/supabase/authorization'
 
 export async function GET(req: NextRequest) {
   try {
-    const { searchParams } = new URL(req.url)
-    const userId = searchParams.get('userId') || 'usr-cand-1'
-    const usage = await AIService.getStudentUsage(userId)
+    const auth = await requireRole(['candidate'])
+    if (!auth.ok) return auth.response
+    const usage = await AIService.getStudentUsage(auth.actor.id)
     return NextResponse.json({ success: true, data: usage })
   } catch (err: any) {
-    return NextResponse.json({ success: false, error: err.message }, { status: 500 })
+    console.error('Unable to load AI usage.', err)
+    return NextResponse.json({ success: false, error: 'Unable to load AI usage.' }, { status: 500 })
   }
 }
